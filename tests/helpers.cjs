@@ -80,7 +80,7 @@ function runtime(seed = 42) {
     };
     const cfg = typeof level === 'object' ? level : CZ.LEVELS[level];
     const battle = new CZ.BattleEngine(canvas, cfg, {
-      deck: CZ.DEFAULT_DECK,
+      deck: (cfg && cfg.deck) || CZ.DEFAULT_DECK,
       onEvent: (e) => events.push(e),
       ...opts,
     });

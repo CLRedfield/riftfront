@@ -59,9 +59,10 @@
       this.onEnd = options.onEnd || null;
       this.onEvent = options.onEvent || null;
       this.onHudChange = options.onHudChange || null;
+      this.onCardPlayed = options.onCardPlayed || null;
 
       // Commander, Relics & Risk setup
-      this.commanderId = options.commanderId || 'cmd_aegis';
+      this.commanderId = options.commanderId || this.config.commanderId || 'cmd_aegis';
       this.commander = CZ.COMMANDERS[this.commanderId] || CZ.COMMANDERS.cmd_aegis;
       this.commanderRank = clamp(Number(options.commanderRank) || 1, 1, 4);
       this.relics = new Set(Array.isArray(options.relics) ? options.relics : []);
@@ -77,8 +78,10 @@
 
       // Energy & Phase
       this.maxEnergy = 10;
+      const rawStartEnergy = options.startEnergy ?? this.config.startEnergy;
+      const baseStart = Number.isFinite(Number(rawStartEnergy)) ? Number(rawStartEnergy) : 5;
       const bonusStartEnergy = this.relics.has('rel_aux_reactor') ? 2 : 0;
-      this.energy = clamp(5 + bonusStartEnergy, 0, this.maxEnergy);
+      this.energy = clamp(baseStart + bonusStartEnergy, 0, this.maxEnergy);
       this.phaseIndex = 0; // 0: 1.0x, 1: 2.0x, 2: 3.0x
 
       // Commander Active Overdrive [Q]
@@ -103,7 +106,8 @@
       this.nextCard = null;
       this.drawPile = [];
       this.discardPile = [];
-      this.initPlayerDeck(options.deck || CZ.DEFAULT_DECK);
+      this.noShuffle = Boolean(options.noShuffle || this.config.noShuffle);
+      this.initPlayerDeck(options.deck || this.config.deck || CZ.DEFAULT_DECK, this.noShuffle);
 
       // Selection, Drag & Inspector
       this.selectedIndex = null;
@@ -150,7 +154,7 @@
       this.bindCanvasEvents();
     }
 
-    initPlayerDeck(rawDeck) {
+    initPlayerDeck(rawDeck, noShuffle = false) {
       const normalized = (Array.isArray(rawDeck) && rawDeck.length ? rawDeck : CZ.DEFAULT_DECK).map((entry, i) => {
         if (typeof entry === 'string') {
           return { uid: `dk_${i + 1}_${entry}`, cardId: entry, chips: [] };
@@ -164,9 +168,11 @@
 
       this.deckSize = normalized.length;
       const shuffled = [...normalized];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      if (!noShuffle) {
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
       }
 
       this.drawPile = shuffled;
@@ -420,7 +426,7 @@
       const lane = this.closestLaneAt(x, y);
       const maxX = this.getFriendlyDeployMaxX(lane);
       if (x < 125 || x > maxX) {
-        return { ok: false, reason: '请投送至左侧青色许可区内（击毁前哨可前推）', lane, maxX };
+        return { ok: false, reason: '请投放在蓝色虚线左侧（拔除敌方前哨可前推战线）', lane, maxX };
       }
 
       const canFlyOrPhase = Boolean(
@@ -553,6 +559,9 @@
       });
 
       this.stats.cardsPlayed += 1;
+      if (typeof this.onCardPlayed === 'function') {
+        this.onCardPlayed({ cardId: item.cardId, lane: preview.lane, x, y });
+      }
       this.notifyHud();
       return true;
     }
@@ -1151,8 +1160,8 @@
       const newPhase = this.elapsed >= 125 ? 2 : this.elapsed >= 65 ? 1 : 0;
       if (newPhase !== this.phaseIndex) {
         this.phaseIndex = newPhase;
-        const labels = ['1.0× 常规推进', '2.0× 能量倍增', '3.0× 终局超载'];
-        this.emitEvent('战局升档', `进入 ${labels[newPhase]}阶段！`);
+        const labels = ['1.0× 常规推进', '2.0× 能量提速', '3.0× 决战超载'];
+        this.emitEvent('战局提速', `已进入 ${labels[newPhase]}阶段`);
         if (CZ.audio) {
           CZ.audio.play('phase_shift');
           if (newPhase === 2 && !this.bossSpawned) CZ.audio.playBgm('overdrive');
@@ -1283,7 +1292,7 @@
             const arr = this.spawnCardUnits('enemy', bossCard, lane, VIRTUAL_W - 185, { y: pt.y });
             this.bossEntity = arr[0] || null;
             this.bossSkillTimer = 7.5;
-            this.emitEvent('守桥 Boss 降临', `【${bossCard.name}】已驶入栈桥主航道！`);
+            this.emitEvent('守桥强敌进场', `【${bossCard.name}】已驶入栈桥主航道`);
             if (CZ.audio) {
               CZ.audio.play('phase_shift');
               CZ.audio.playBgm('boss');
@@ -1307,7 +1316,7 @@
         const tx = clamp(target.x, 180, 980);
         const ty = target.y;
         this.hazardVisuals.push({ x: tx, y: ty, radius: 115, color: '#ff6a00', expiresAt: this.elapsed + 1.6, duration: 1.6, kind: 'telegraph' });
-        this.emitEvent('Boss 预警', '喀戎正在蓄力【重锤震荡】并投放爆破猎犬！');
+        this.emitEvent('强敌动作预警', '喀戎正在举起拆桥重锤，即将砸击前排并放出爆破犬');
         this.scheduleAt(this.elapsed + 1.6, () => {
           if (!b.alive || this.ended) return;
           this.createBurst(tx, ty, '#ff6a00', 22);
@@ -1323,7 +1332,7 @@
         });
       } else if (kind === 'siren') {
         this.hazardVisuals.push({ x: b.x, y: b.y, radius: 190, color: '#2ee6a6', expiresAt: this.elapsed + 1.5, duration: 1.5, kind: 'telegraph' });
-        this.emitEvent('Boss 预警', '塞壬正在咏唱【盲雾共振】，敌军即将获得迷彩与护盾！');
+        this.emitEvent('强敌动作预警', '塞壬正在释放盲雾干扰，周围敌军将获得光学迷彩与护盾');
         this.scheduleAt(this.elapsed + 1.5, () => {
           if (!b.alive || this.ended) return;
           for (const e of this.entities) {
@@ -1340,7 +1349,7 @@
         const tx = target.x;
         const ty = target.y;
         this.hazardVisuals.push({ x: tx, y: ty, radius: 125, color: '#ff3b5c', expiresAt: this.elapsed + 1.7, duration: 1.7, kind: 'telegraph' });
-        this.emitEvent('终枢裁决预警', '欧米伽锁定坐标——1.7秒后降下天基裁决光束！');
+        this.emitEvent('轨道打击预警', '欧米伽已锁定目标坐标，1.7 秒后落下轨道离子束');
         this.scheduleAt(this.elapsed + 1.7, () => {
           if (!b.alive || this.ended) return;
           this.beamVisuals.push({ x1: tx, y1: 0, x2: tx, y2: ty, width: 38, color: '#ff3b5c', expiresAt: this.elapsed + 0.5 });
@@ -1425,7 +1434,13 @@
           bestTaunt = cand;
         }
       }
-      if (bestTaunt) return bestTaunt;
+      if (bestTaunt) {
+        if (e.side === 'enemy' && bestTaunt.side === 'player' && e.lastTauntId !== bestTaunt.id) {
+          e.lastTauntId = bestTaunt.id;
+          this.stats.tauntPulls += 1;
+        }
+        return bestTaunt;
+      }
 
       // 3. Standard acquisition within vision/aggro range
       const vision = e.isBuilding ? e.range : Math.max(e.range + 75, e.targetMode === 'buildings' ? 420 : 230);
@@ -1957,8 +1972,8 @@
             if (ally.alive && ally.side === 'player' && !ally.isFort) ally.hp = Math.min(ally.maxHp, ally.hp + 180);
           }
         }
-        this.addFloatingText(entity.x, entity.y - 32, `+${energyDrop}⚡ 前哨突破 · 投送线前推！`, '#ffbe3b');
-        this.emitEvent('前哨防线突破', `已摧毁${entity.name}！获得 +${energyDrop} 战术能量，该路投送线已前推！`);
+        this.addFloatingText(entity.x, entity.y - 32, `+${energyDrop}⚡ 前哨击破 · 部署线前推`, '#ffbe3b');
+        this.emitEvent('敌方前哨击破', `已拔除${entity.name}，回复 +${energyDrop} 能量，该路部署线已前推`);
         if (CZ.audio) CZ.audio.play('outpost_down');
         this.triggerShake(0.32, 6.5);
 
@@ -2107,7 +2122,7 @@
         const winByOutposts = pOut > eOut;
         const winByCore = pOut === eOut && pRatio > eRatio + 0.02 && eRatio < 0.995;
         const won = winByOutposts || winByCore;
-        this.finishBattle(won, won ? '行动时限结束 · 栈桥控制权占优胜出' : '行动时限耗尽 · 未能突破零号防线');
+        this.finishBattle(won, won ? '行动时限结束 · 我方推进占优通过' : '行动时限耗尽 · 未能打通当前桥段');
       }
     }
 

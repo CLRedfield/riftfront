@@ -30,22 +30,31 @@ test('all 38 playable cards, 4 commanders, 3 bosses, maps and v2 art assets exis
     if (card.type === 'unit') {
       const uSpec = CZ.UNIT_SPRITES[card.id];
       assert.ok(uSpec, `Missing CZ.UNIT_SPRITES mapping for unit: ${card.id}`);
+      assert.ok(uSpec.sheet.startsWith('assets/v2/sprites/'), `Unit sprite must use v2 sheet: ${card.id} -> ${uSpec.sheet}`);
       assert.ok(fs.existsSync(path.join(root, uSpec.sheet)), `Missing unit sprite sheet: ${uSpec.sheet}`);
-      assert.ok(Number.isInteger(uSpec.row) && uSpec.row >= 0 && uSpec.row < 8, `Invalid row for ${card.id}`);
+      assert.ok(Number.isInteger(uSpec.row) && uSpec.row >= 0 && uSpec.row < 4, `Invalid 4x4 row for ${card.id}`);
     } else if (card.type === 'building') {
       const bSpec = CZ.BUILDING_SPRITES[card.id];
       assert.ok(bSpec, `Missing CZ.BUILDING_SPRITES mapping for building: ${card.id}`);
-      assert.ok(fs.existsSync(path.join(root, bSpec.strip)), `Missing building strip: ${bSpec.strip}`);
-      if (bSpec.enemyStrip) {
-        assert.ok(fs.existsSync(path.join(root, bSpec.enemyStrip)), `Missing enemy building strip: ${bSpec.enemyStrip}`);
+      assert.ok(bSpec.sheet && bSpec.sheet.startsWith('assets/v2/sprites/'), `Building sprite must use v2 sheet: ${card.id}`);
+      assert.ok(fs.existsSync(path.join(root, bSpec.sheet)), `Missing building sheet: ${bSpec.sheet}`);
+      assert.ok(Number.isInteger(bSpec.row) && bSpec.row >= 0 && bSpec.row < 4, `Invalid building row for ${card.id}`);
+      if (bSpec.enemySheet) {
+        assert.ok(fs.existsSync(path.join(root, bSpec.enemySheet)), `Missing enemy building sheet: ${bSpec.enemySheet}`);
+        assert.ok(Number.isInteger(bSpec.enemyRow) && bSpec.enemyRow >= 0 && bSpec.enemyRow < 4, `Invalid enemyRow for ${card.id}`);
       }
     }
   }
 
   for (const fortKey of ['fort_core_player', 'fort_core_enemy', 'fort_outpost_player', 'fort_outpost_enemy']) {
     const fSpec = CZ.BUILDING_SPRITES[fortKey];
-    assert.ok(fSpec && fs.existsSync(path.join(root, fSpec.strip)), `Missing fort strip: ${fortKey}`);
+    assert.ok(fSpec && fSpec.sheet && fs.existsSync(path.join(root, fSpec.sheet)), `Missing v2 fort sheet: ${fortKey}`);
+    assert.ok(Number.isInteger(fSpec.row) && fSpec.row >= 0 && fSpec.row < 4, `Invalid fort row: ${fortKey}`);
   }
+
+  // Legacy V1 sprite folders must remain purged
+  assert.equal(fs.existsSync(path.join(root, 'assets/sprite_sheets_runtime')), false, 'Legacy V1 unit sprites must be removed');
+  assert.equal(fs.existsSync(path.join(root, 'assets/building_animations')), false, 'Legacy V1 building strips must be removed');
 
   for (const act of CZ.ACTS) {
     assert.ok(act.introComms && !act.introComms.portrait.endsWith('.svg'), `Act ${act.act} comms uses SVG`);
@@ -268,5 +277,92 @@ test('every playable card resolves cleanly and all 4 skirmish levels (including 
     assert.ok(b.ended && outcome, `Skirmish level ${i + 1} finished`);
     assert.deepEqual(sim.errors, []);
     b.destroy();
+  }
+});
+
+test('interactive prologue battle & story spine: deterministic opening hand, off-lane decoy pull, outpost breach, and victory', () => {
+  const sim = runtime(2027);
+  const { CZ } = sim;
+
+  assert.ok(CZ.PROLOGUE_CONFIG && CZ.STORY_BEATS);
+  assert.equal(CZ.PROLOGUE_CONFIG.steps.length, 4);
+  for (const key of ['campaignPremise', 'prologueClear', 'act1Clear', 'act2Clear', 'victoryStandard', 'victoryTruth', 'defeat']) {
+    assert.ok(typeof CZ.STORY_BEATS[key] === 'string' && CZ.STORY_BEATS[key].length >= 20, `Missing story beat: ${key}`);
+  }
+
+  let outcome = null;
+  const { battle: b } = sim.create(CZ.PROLOGUE_CONFIG, { onEnd: (res) => { outcome = res; } });
+
+  assert.equal(b.routeCount, 1, 'Prologue uses single central approach lane');
+  assert.equal(b.energy, 7, 'Prologue starts with 7 tactical energy');
+  assert.deepEqual(
+    Array.from(b.hand, (c) => c.cardId),
+    ['aegis_shield', 'aegis_rifle', 'veil_decoy', 'neu_emp'],
+    'Prologue noShuffle opening hand is deterministic'
+  );
+  assert.equal(b.nextCard.cardId, 'champ_aegis');
+
+  // Step 1: Deploy Riot Bulwark Squad + Assault Rifle Fireteam
+  assert.equal(b.playCardAtIndex(0, 420, 360), true);
+  assert.equal(b.playCardAtIndex(0, 360, 360), true);
+
+  // Step 2: Scripted enemy hounds rush in; player drops Holo-Decoy off-lane (y=245) to pull aggro
+  b.playCardEffect('enemy', 'veil_hound', 0, 620, { y: 360 });
+  b.energy = 6;
+  const decoyIdx = b.hand.findIndex((c) => c.cardId === 'veil_decoy');
+  assert.ok(decoyIdx >= 0);
+  const pred = b.getAggroPrediction(b.hand[decoyIdx], 480, 245);
+  assert.ok(pred.pulledEnemies.length >= 1, 'Off-lane decoy shows amber tether prediction onto enemy hounds');
+  assert.equal(b.playCardAtIndex(decoyIdx, 480, 245), true);
+
+  // Advance simulation so hounds divert onto decoy (`tauntPulls >= 1`), then push through outpost & core
+  for (let tick = 0; tick < 2600 && !b.ended; tick++) {
+    if (tick % 8 === 0) playBotStep(b, CZ);
+    b.update(0.05);
+  }
+  sim.flush();
+
+  assert.ok(b.stats.tauntPulls >= 1, 'Enemy hound locked onto player Holo-Decoy');
+  assert.ok(b.stats.outpostsDestroyed >= 1, 'Enemy outpost breached in Prologue');
+  assert.ok(b.ended && outcome && outcome.victory, 'Prologue battle finishes in clean player victory');
+  b.destroy();
+});
+
+test('game copy across all scripts and HTML is free of AI-slop hyperbole and // ALL-CAPS clutter', () => {
+  const { root } = runtime();
+  const filesToCheck = [
+    'index.html',
+    'js/data.js',
+    'js/i18n.js',
+    'js/expedition.js',
+    'js/engine.js',
+    'js/renderer.js',
+    'js/app.js',
+  ];
+  const bannedPhrases = [
+    '拉扯神器',
+    '极其扎实',
+    '毁灭性',
+    '彻底蒸发',
+    '绵延不绝',
+    '费用碾压',
+    '予以全弹抹除',
+    '有趣的战术指挥官',
+    '正在咏唱',
+    '天基裁决',
+    '// PRTS-TERMINAL',
+    '// DUAL-SLOT',
+    'STEP 01 //',
+    'INCOMING TRANSMISSION //',
+    'TACTICAL ENERGY',
+  ];
+
+  for (const rel of filesToCheck) {
+    const raw = fs.readFileSync(path.join(root, rel), 'utf8');
+    // Ignore pure JS single-line code comments while checking all UI literals & templates
+    const content = rel.endsWith('.js') ? raw.replace(/^\s*\/\/.*$/gm, '') : raw;
+    for (const bad of bannedPhrases) {
+      assert.equal(content.includes(bad), false, `Found banned AI-slop / clutter phrase "${bad}" in ${rel}`);
+    }
   }
 });

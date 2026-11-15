@@ -38,6 +38,8 @@
       if (spec.sheet) getCachedImage(spec.sheet);
     }
     for (const spec of Object.values(CZ.BUILDING_SPRITES || {})) {
+      if (spec.sheet) getCachedImage(spec.sheet);
+      if (spec.enemySheet) getCachedImage(spec.enemySheet);
       if (spec.strip) getCachedImage(spec.strip);
       if (spec.enemyStrip) getCachedImage(spec.enemyStrip);
     }
@@ -139,7 +141,7 @@
       ctx.fillStyle = '#38e8ff';
       ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(scale === 0 ? '⏸ TACTICAL PAUSE // 瞄准全暂停' : '◈ TACTICAL SLOW-MO 0.2× // 子弹时间', this.width / 2, 31);
+      ctx.fillText(scale === 0 ? '⏸ 战术暂停 · 瞄准部署' : '◈ 战术缓速 0.2× · 瞄准部署', this.width / 2, 31);
       ctx.restore();
     }
 
@@ -359,7 +361,7 @@
       ctx.fillStyle = maxX > 600 ? 'rgba(46, 230, 166, 0.82)' : 'rgba(56, 232, 255, 0.62)';
       ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(maxX > 600 ? '▲ 前推投送线 // +ADV' : '投送前沿 // DEPLOY', maxX - 6, y0 + 15);
+      ctx.fillText(maxX > 600 ? '▲ 已前推部署线' : '部署前沿', maxX - 6, y0 + 15);
       ctx.restore();
     }
 
@@ -559,8 +561,17 @@
           : (isPlayer ? 'fort_outpost_player' : 'fort_outpost_enemy'))
       : e.cardId;
     const spec = (CZ.BUILDING_SPRITES && CZ.BUILDING_SPRITES[specKey]) || null;
-    const stripPath = spec ? (!isPlayer && spec.enemyStrip ? spec.enemyStrip : spec.strip) : null;
-    const stripImg = getCachedImage(stripPath);
+    const sheetPath = spec
+      ? (!isPlayer && spec.enemySheet
+          ? spec.enemySheet
+          : !isPlayer && spec.enemyStrip
+            ? spec.enemyStrip
+            : spec.sheet || spec.strip)
+      : null;
+    const sheetRow = spec
+      ? (!isPlayer && spec.enemyRow !== undefined ? spec.enemyRow : spec.row || 0)
+      : 0;
+    const stripImg = getCachedImage(sheetPath);
 
     ctx.save();
     if (stealthed) ctx.globalAlpha = 0.48;
@@ -604,25 +615,28 @@
 
     let topBarY = e.y - e.radius - 14;
 
-    // 2. Render 4-Frame Animated Isometric Structure Strip (with clean geometric fallback)
+    // 2. Render 4-Frame Animated Isometric Structure Sprite (V2 1024x1024 4x4 sheet, 256x256 cell)
     if (spec && isImageReady(stripImg)) {
       const frame = e.recoil > 0.35
         ? 2
         : e.recoil > 0.08
           ? 3
           : Math.floor(this.elapsed * 3.6 + e.id * 0.7) % 4;
-      const cellW = 320;
-      const inset = 4;
+      const cols = spec.cols || 4;
+      const rows = spec.rows || (stripImg.naturalHeight > stripImg.naturalWidth * 0.5 ? 4 : 1);
+      const cellW = Math.floor((stripImg.naturalWidth || 1024) / cols);
+      const cellH = Math.floor((stripImg.naturalHeight || rows * 256) / rows);
+      const inset = 2;
       const sx = frame * cellW + inset;
-      const sy = inset;
+      const sy = sheetRow * cellH + inset;
       const sw = cellW - inset * 2;
-      const sh = 320 - inset * 2;
-      const drawSize = spec.size || 74;
+      const sh = cellH - inset * 2;
+      const drawSize = spec.size || 78;
       const kick = (e.recoil || 0) * 3.5;
       const ang = e.turretAngle !== undefined ? e.turretAngle : (isPlayer ? 0 : Math.PI);
       const kickX = -Math.cos(ang) * kick;
       const kickY = -Math.sin(ang) * kick * 0.5;
-      const anchorY = e.y + (spec.yOffset || -6) + kickY;
+      const anchorY = e.y - drawSize * 0.22 + (spec.yOffset || 0) + kickY;
 
       ctx.save();
       ctx.translate(e.x + kickX, anchorY);
@@ -762,7 +776,7 @@
     const lungeY = Math.sin(e.facing || 0) * lunge * 0.55;
     let topBarY = drawY - e.radius - 12;
 
-    // 3. Render 4-Frame Animated Chibi Anime Sprite (222x222 cell, 4 cols x 8 rows)
+    // 3. Render 4-Frame Animated Chibi Anime Sprite (V2 1024x1024 4x4 sheet, 256x256 cell)
     if (spec && isImageReady(sheetImg)) {
       const walkCycle = [0, 1, 3, 1];
       const col = (e.attackAnim || 0) > 0.42
@@ -773,17 +787,19 @@
             ? walkCycle[Math.floor((e.walkPhase || 0) * 1.15) % 4]
             : (Math.floor(this.elapsed * 2.2 + e.id * 0.7) % 2 === 0 ? 0 : 3);
 
-      const cellW = 222;
-      const cellH = 222;
+      const cols = spec.cols || 4;
+      const rows = spec.rows || 4;
+      const cellW = Math.floor((sheetImg.naturalWidth || 1024) / cols);
+      const cellH = Math.floor((sheetImg.naturalHeight || 1024) / rows);
       const inset = 2;
       const sx = col * cellW + inset;
-      const sy = spec.row * cellH + inset;
+      const sy = (spec.row || 0) * cellH + inset;
       const sw = cellW - inset * 2;
       const sh = cellH - inset * 2;
 
-      const drawSize = Math.round(48 * (spec.scale || 1.0));
+      const drawSize = Math.round(54 * (spec.scale || 1.0));
       const anchorX = e.x + lungeX;
-      const anchorY = drawY + (spec.yOffset || -4) + lungeY;
+      const anchorY = drawY - drawSize * 0.34 + (spec.yOffset || 0) + lungeY;
 
       const cosF = Math.cos(e.facing !== undefined ? e.facing : (isPlayer ? 0 : Math.PI));
       const faceLeft = Math.abs(cosF) > 0.05 ? cosF < 0 : !isPlayer;
@@ -1062,17 +1078,42 @@
       const bSpec = CZ.BUILDING_SPRITES && CZ.BUILDING_SPRITES[card.id];
       if (uSpec && isImageReady(getCachedImage(uSpec.sheet))) {
         const sImg = getCachedImage(uSpec.sheet);
-        const gs = Math.round(46 * (uSpec.scale || 1.0));
+        const cellW = Math.floor((sImg.naturalWidth || 1024) / (uSpec.cols || 4));
+        const cellH = Math.floor((sImg.naturalHeight || 1024) / (uSpec.rows || 4));
+        const gs = Math.round(52 * (uSpec.scale || 1.0));
         ctx.save();
-        ctx.globalAlpha = valid ? 0.68 : 0.35;
-        ctx.drawImage(sImg, 2, uSpec.row * 222 + 2, 218, 218, px - gs / 2, py - gs / 2 - 6, gs, gs);
+        ctx.globalAlpha = valid ? 0.70 : 0.35;
+        ctx.drawImage(
+          sImg,
+          2,
+          (uSpec.row || 0) * cellH + 2,
+          cellW - 4,
+          cellH - 4,
+          px - gs / 2,
+          py - gs * 0.84,
+          gs,
+          gs
+        );
         ctx.restore();
-      } else if (bSpec && isImageReady(getCachedImage(bSpec.strip))) {
-        const bImg = getCachedImage(bSpec.strip);
-        const gs = bSpec.size || 72;
+      } else if (bSpec && isImageReady(getCachedImage(bSpec.sheet || bSpec.strip))) {
+        const bImg = getCachedImage(bSpec.sheet || bSpec.strip);
+        const rows = bSpec.rows || (bImg.naturalHeight > bImg.naturalWidth * 0.5 ? 4 : 1);
+        const cellW = Math.floor((bImg.naturalWidth || 1024) / (bSpec.cols || 4));
+        const cellH = Math.floor((bImg.naturalHeight || rows * 256) / rows);
+        const gs = bSpec.size || 76;
         ctx.save();
-        ctx.globalAlpha = valid ? 0.68 : 0.35;
-        ctx.drawImage(bImg, 4, 4, 312, 312, px - gs / 2, py - gs / 2 - 6, gs, gs);
+        ctx.globalAlpha = valid ? 0.70 : 0.35;
+        ctx.drawImage(
+          bImg,
+          2,
+          (bSpec.row || 0) * cellH + 2,
+          cellW - 4,
+          cellH - 4,
+          px - gs / 2,
+          py - gs * 0.72,
+          gs,
+          gs
+        );
         ctx.restore();
       }
     }

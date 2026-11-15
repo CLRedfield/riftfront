@@ -29,6 +29,7 @@
         unlockAllSandbox: false,
       },
       meta: {
+        prologueDone: false,
         blackbox: 80,
         unlockedNodes: [],
         highestRiskCleared: 0,
@@ -91,6 +92,7 @@
     const validAch = new Set((CZ.ACHIEVEMENTS || []).map((a) => a.id));
 
     base.meta = {
+      prologueDone: Boolean(m.prologueDone),
       blackbox: Math.max(0, Math.floor(clamp(m.blackbox, 0, 999999, 80))),
       unlockedNodes: Array.isArray(m.unlockedNodes) ? [...new Set(m.unlockedNodes.filter((id) => validBb.has(id)))] : [],
       highestRiskCleared: Math.floor(clamp(m.highestRiskCleared, 0, 15, 0)),

@@ -53,6 +53,7 @@
     const extraClass = [
       opts.selected ? 'selected' : '',
       opts.unaffordable ? 'unaffordable' : '',
+      opts.tutorialPulse ? 'cz-tutorial-pulse' : '',
       opts.className || '',
     ]
       .filter(Boolean)
@@ -86,6 +87,7 @@
       this.hudTimer = null;
       this.lastHandSig = '';
       this.draggingCardIdx = null;
+      this.prologueState = null;
 
       // Briefing state
       this.briefing = {
@@ -126,6 +128,7 @@
         this.battle = null;
       }
       this.draggingCardIdx = null;
+      this.prologueState = null;
     }
 
     bindGlobalKeys() {
@@ -136,6 +139,7 @@
           return;
         }
         if (this.view !== 'battle' || !this.battle || this.battle.ended) return;
+        if (this.prologueState && this.prologueState.briefingOpen) return;
 
         if (['1', '2', '3', '4'].includes(ev.key)) {
           const idx = Number(ev.key) - 1;
@@ -184,7 +188,7 @@
     }
 
     // =========================================================================
-    // 1. TITLE TERMINAL
+    // 1. TITLE SCREEN (含序章实战引导入口与抢险车队背景简报)
     // =========================================================================
     renderMenu() {
       this.destroyBattle();
@@ -194,6 +198,12 @@
 
       const activeRun = save.run && save.run.active ? save.run : null;
       const slotNum = CZ.Storage.getActiveSlot() + 1;
+      const isEn = CZ.getLang() === 'en-US';
+      const needPrologue = !save.meta.prologueDone && !activeRun;
+
+      const premiseText = isEn
+        ? 'Subsea quakes severed landlines and tripped Causeway Zero into automated self-destruct lockdown. Escort the 8-wheeled Armored Command Vehicle carrying the physical override key across three quarantined bridge spans.'
+        : CZ.STORY_BEATS.campaignPremise;
 
       this.screenEl.innerHTML = `
         <div class="cz-title-screen" style="background-image:url('assets/v2/hero_causeway_zero.jpg')">
@@ -204,11 +214,11 @@
           </div>
 
           <div class="cz-title-panel">
-            <div class="cz-telemetry">// PRTS-TERMINAL · BUILD ${esc(CZ.VERSION)}</div>
+            <div class="cz-telemetry">第 7 抢险车队 · 版本 ${esc(CZ.VERSION)}</div>
             <h1 class="cz-logo-zh">${esc(CZ.t('game_title'))}</h1>
-            <div class="cz-logo-en">CAUSEWAY ZERO // TACTICAL CARD ROGUELITE</div>
-            <p style="margin:0;color:#b8cce2;font-size:14px;line-height:1.6">
-              地表崩塌后，四支近未来特勤分部沿横跨深渊的<strong>零号主栈桥</strong>推进。利用<strong>8~12张紧凑轮转牌组</strong>、<strong>全息诱饵视线拉扯</strong>与<strong>双槽战术芯片改装</strong>，击穿智械桥控中枢。
+            <div class="cz-logo-en">CAUSEWAY ZERO · 即时战术卡牌远征</div>
+            <p style="margin:0;color:#c2d4e8;font-size:13.5px;line-height:1.65">
+              ${esc(premiseText)}
             </p>
 
             <div class="cz-menu-stack">
@@ -216,21 +226,37 @@
                 activeRun
                   ? `<button class="cz-btn primary" id="btn-continue">
                        <span>▶ ${esc(CZ.t('menu_continue'))}</span>
-                       <span style="font-family:var(--font-mono);font-size:12px">ACT-${activeRun.act} · 耐久 ${activeRun.hull}/${activeRun.maxHull}</span>
+                       <span style="font-family:var(--font-mono);font-size:12px">第 ${activeRun.act} 幕 · 车体 ${activeRun.hull}/${activeRun.maxHull}</span>
                      </button>`
                   : ''
               }
-              <button class="cz-btn ${activeRun ? '' : 'primary'}" id="btn-new-run">
+              ${
+                needPrologue
+                  ? `<button class="cz-btn primary" id="btn-prologue">
+                       <span>▶ ${esc(CZ.t('menu_prologue'))}</span>
+                       <span style="font-size:12px;color:#fff6d6">新手推荐 · 约 1 分钟实战教学</span>
+                     </button>`
+                  : ''
+              }
+              <button class="cz-btn ${!activeRun && !needPrologue ? 'primary' : ''}" id="btn-new-run">
                 <span>◈ ${esc(CZ.t('menu_new_run'))}</span>
-                <span style="font-size:12px;color:var(--cyan)">主副部门 + 双槽芯片</span>
+                <span style="font-size:12px;color:var(--cyan)">主副部门混编 · 三幕推进</span>
               </button>
+              ${
+                !needPrologue
+                  ? `<button class="cz-btn" id="btn-prologue">
+                       <span>🎯 ${esc(CZ.t('menu_prologue'))}</span>
+                       <span style="font-size:12px;color:var(--text-muted)">重温诱饵牵引与破哨教学</span>
+                     </button>`
+                  : ''
+              }
               <button class="cz-btn" id="btn-skirmish">
                 <span>⚔ ${esc(CZ.t('menu_skirmish'))}</span>
-                <span style="font-size:12px;color:var(--text-muted)">自由组卡 · 4幕演习</span>
+                <span style="font-size:12px;color:var(--text-muted)">自由组卡 · 4 关实战演习</span>
               </button>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
                 <button class="cz-btn" id="btn-blackbox">🔓 ${esc(CZ.t('menu_blackbox'))} (${save.meta.unlockedNodes.length}/${CZ.BLACKBOX_NODES.length})</button>
-                <button class="cz-btn" id="btn-codex">📘 ${esc(CZ.t('menu_codex'))} (38卡)</button>
+                <button class="cz-btn" id="btn-codex">📘 ${esc(CZ.t('menu_codex'))} (42卡)</button>
                 <button class="cz-btn" id="btn-ach">🏆 ${esc(CZ.t('menu_achievements'))} (${save.meta.achievements.length}/${CZ.ACHIEVEMENTS.length})</button>
                 <button class="cz-btn" id="btn-settings">⚙ ${esc(CZ.t('menu_settings'))}</button>
               </div>
@@ -241,10 +267,12 @@
 
       const bind = (id, fn) => {
         const el = document.getElementById(id);
-        if (el) el.onclick = () => {
-          if (CZ.audio) CZ.audio.play('ui_click');
-          fn();
-        };
+        if (el) {
+          el.onclick = () => {
+            if (CZ.audio) CZ.audio.play('ui_click');
+            fn();
+          };
+        }
       };
 
       bind('btn-lang', () => {
@@ -257,6 +285,7 @@
         if (save.run && save.run.pendingReward) this.renderReward();
         else this.renderExpeditionMap();
       });
+      bind('btn-prologue', () => this.startPrologueBattle());
       bind('btn-new-run', () => this.renderBriefing());
       bind('btn-skirmish', () => this.renderSkirmish());
       bind('btn-blackbox', () => this.renderBlackbox());
@@ -265,8 +294,18 @@
       bind('btn-settings', () => this.openSettingsModal());
     }
 
+    startPrologueBattle() {
+      this.startBattle(CZ.PROLOGUE_CONFIG, {
+        isPrologue: true,
+        commanderId: CZ.PROLOGUE_CONFIG.commanderId,
+        deck: CZ.PROLOGUE_CONFIG.deck,
+        noShuffle: true,
+        startEnergy: CZ.PROLOGUE_CONFIG.startEnergy,
+      });
+    }
+
     // =========================================================================
-    // 2. SQUAD BRIEFING (Primary + Secondary Division + Risk 0-15)
+    // 2. SQUAD BRIEFING (远征车队编成：主战部门 + 协战部门 + 危机等级)
     // =========================================================================
     renderBriefing() {
       this.view = 'briefing';
@@ -287,17 +326,24 @@
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <button class="cz-btn sm" id="btn-back">← 返回终端</button>
-              <h2>远征战前整备 // SQUAD BRIEFING</h2>
+              <button class="cz-btn sm" id="btn-back">← 返回主界面</button>
+              <h2>远征车队编成</h2>
             </div>
-            <button class="cz-btn primary" id="btn-launch">🚀 驶入零号引桥（启动三幕远征）</button>
+            <div style="display:flex;gap:10px;align-items:center">
+              ${!save.meta.prologueDone ? `<button class="cz-btn sm amber" id="btn-go-prologue">🎯 先玩 1 分钟序章教学</button>` : ''}
+              <button class="cz-btn primary" id="btn-launch">🚀 发车驶入零号引桥（第一幕）</button>
+            </div>
           </div>
 
           <div class="cz-scroll-body">
+            <div style="max-width:1340px;margin:0 auto 16px" class="cz-story-box">
+              <strong style="color:var(--amber)">行动简报：</strong>护送载有物理停机密钥的【工程指挥车】依次穿过外环断桥、盲雾隔离带与零号主桥塔。指挥车耐久在整趟远征中跨战继承，一旦车体归零则行动失败。
+            </div>
+
             <div class="cz-briefing-grid">
               <div style="display:flex;flex-direction:column;gap:16px">
                 <div class="cz-panel-box">
-                  <div class="cz-telemetry" style="margin-bottom:10px">STEP 01 // 选择主战部门与领队指挥官</div>
+                  <div class="cz-telemetry" style="margin-bottom:10px">一 · 选择主战部门与领队指挥官</div>
                   <div class="cz-div-grid">
                     ${CZ.DIVISIONS.map((d) => {
                       const c = CZ.COMMANDERS[d.commanderId];
@@ -315,13 +361,13 @@
                   </div>
 
                   <div style="margin-top:12px;padding:12px;background:#0b1018;border-left:3px solid ${pri.color}">
-                    <div style="font-size:13px;font-weight:800;color:${pri.color}">被动教条【${esc(cmd.passiveName)}】：<span style="color:#dce8f5;font-weight:400">${esc(cmd.passiveDesc)}</span></div>
-                    <div style="font-size:13px;font-weight:800;color:var(--cyan);margin-top:5px">主动超载【${esc(cmd.skillName)}】(CD ${cmd.skillCooldown}s)：<span style="color:#dce8f5;font-weight:400">${esc(cmd.skillDesc)}</span></div>
+                    <div style="font-size:13px;font-weight:800;color:${pri.color}">部门特性【${esc(cmd.passiveName)}】：<span style="color:#dce8f5;font-weight:400">${esc(cmd.passiveDesc)}</span></div>
+                    <div style="font-size:13px;font-weight:800;color:var(--cyan);margin-top:5px">主动技能【${esc(cmd.skillName)}】(冷却 ${cmd.skillCooldown}s)：<span style="color:#dce8f5;font-weight:400">${esc(cmd.skillDesc)}</span></div>
                   </div>
                 </div>
 
                 <div class="cz-panel-box">
-                  <div class="cz-telemetry" style="margin-bottom:10px">STEP 02 // 选择协同支援副部门（混搭卡池与2张初始支援卡）</div>
+                  <div class="cz-telemetry" style="margin-bottom:10px">二 · 选择协战支援部门（混编卡池与 2 张起始支援卡）</div>
                   <div style="display:flex;gap:10px;flex-wrap:wrap">
                     ${CZ.DIVISIONS.filter((d) => d.id !== pri.id)
                       .map(
@@ -337,21 +383,21 @@
 
                 <div class="cz-panel-box">
                   <div style="display:flex;justify-content:space-between;align-items:center">
-                    <div class="cz-telemetry">STEP 03 // 危机合约等级 CONTINGENCY RISK: <span style="color:var(--amber);font-size:15px">RISK ${riskMods.risk}</span></div>
-                    <span class="cz-badge" style="color:var(--cyan)">黑匣子结算加成 ×${riskMods.blackboxBonusMul}</span>
+                    <div class="cz-telemetry">三 · 危机等级：<span style="color:var(--amber);font-size:15px">${riskMods.risk} 级</span></div>
+                    <span class="cz-badge" style="color:var(--cyan)">黑匣子数据倍率 ×${riskMods.blackboxBonusMul}</span>
                   </div>
                   <input type="range" id="risk-slider" min="0" max="${maxUnlockedRisk}" value="${riskMods.risk}" style="width:100%;margin:10px 0">
                   <div style="font-size:12px;color:var(--text-muted)">
-                    敌军生命 ×${riskMods.enemyHpMul} · 敌军伤害 ×${riskMods.enemyDmgMul} · 敌方出兵节奏 ×${riskMods.aiSpeedMul}
-                    ${riskMods.risk >= 8 ? ' · 高危惩罚：指挥车耐久上限 ×0.88' : ''}
+                    敌军生命 ×${riskMods.enemyHpMul} · 敌军伤害 ×${riskMods.enemyDmgMul} · 敌方出兵速度 ×${riskMods.aiSpeedMul}
+                    ${riskMods.risk >= 8 ? ' · 高危限制：指挥车耐久上限 ×0.88' : ''}
                   </div>
                 </div>
               </div>
 
               <div class="cz-panel-box" style="display:flex;flex-direction:column;gap:12px">
                 <div style="display:flex;justify-content:space-between;align-items:center">
-                  <div class="cz-telemetry">8张紧凑轮转起始牌组预览（打一补一 · 零延迟洗牌）</div>
-                  <span class="cz-badge">${pri.name} × ${sup.name}</span>
+                  <div class="cz-telemetry">起始 8 张轮转牌组（打一补一 · 牌库打空立即重洗）</div>
+                  <span class="cz-badge">${esc(pri.name)} × ${esc(sup.name)}</span>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center">
                   ${previewDeck.map((item) => renderCardHtml(item)).join('')}
@@ -363,6 +409,9 @@
       `;
 
       document.getElementById('btn-back').onclick = () => this.renderMenu();
+      const proBtn = document.getElementById('btn-go-prologue');
+      if (proBtn) proBtn.onclick = () => this.startPrologueBattle();
+
       document.querySelectorAll('[data-pri]').forEach((el) => {
         el.onclick = () => {
           this.briefing.primaryDiv = el.getAttribute('data-pri');
@@ -389,7 +438,7 @@
     }
 
     // =========================================================================
-    // 3. COMMAND VEHICLE 3-ACT DUAL-BRANCH MAP
+    // 3. COMMAND VEHICLE 3-ACT DUAL-BRANCH MAP (三幕推进路线图)
     // =========================================================================
     renderExpeditionMap() {
       this.destroyBattle();
@@ -413,12 +462,12 @@
       const lastComm = run.commsLog[run.commsLog.length - 1] || actCfg.introComms;
 
       const typeIcons = {
-        combat: '⚔ 战术交火',
-        elite: '☠ 高危悬赏',
-        chip_bay: '🔧 芯片焊台',
-        event: '📡 盲区信号',
-        supply: '📦 黑匣补给',
-        boss: '👑 守桥 Boss',
+        combat: '⚔ 桥面清障',
+        elite: '☠ 重装封锁',
+        chip_bay: '🔧 路侧焊台',
+        event: '📡 异常联络',
+        supply: '📦 应急补给',
+        boss: '👑 守桥强敌',
       };
 
       this.screenEl.innerHTML = `
@@ -427,26 +476,26 @@
             <div class="cz-header-title">
               <button class="cz-btn sm" id="btn-map-menu">← 暂存返回</button>
               <h2>${esc(actCfg.name)}</h2>
-              <span class="cz-badge" style="color:var(--amber)">RISK ${run.risk}</span>
+              <span class="cz-badge" style="color:var(--amber)">危机 ${run.risk} 级</span>
             </div>
             <div style="display:flex;gap:10px;align-items:center">
               <span class="cz-badge">🚛 指挥车耐久: <strong style="color:var(--mint)">${run.hull} / ${run.maxHull}</strong></span>
               <span class="cz-badge">⚙ 工程废料: <strong style="color:var(--amber)">${run.scrap}</strong></span>
               <span class="cz-badge">💾 备用芯片: <strong style="color:var(--cyan)">${run.spareChips.length}</strong></span>
-              <button class="cz-btn sm danger" id="btn-abandon">放弃远征</button>
+              <button class="cz-btn sm danger" id="btn-abandon">放弃本局</button>
             </div>
           </div>
 
           <div class="cz-exp-layout">
             <div class="cz-map-stage">
-              <div class="cz-telemetry">// 跨渊推进沙盘 · 点击高亮节点选择本幕行军支路（共三幕）</div>
+              <div class="cz-telemetry">车队推进路线图 · 点击发光节点选择本幕行军路线（共三幕）</div>
 
               <div class="cz-route-board">
                 ${actRows
                   .map(
                     (rowNodes, rIdx) => `
                   <div class="cz-route-col">
-                    <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">SPAN-0${rIdx + 1}</div>
+                    <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">路段 0${rIdx + 1}</div>
                     ${rowNodes
                       .map((node) => {
                         const isAvail = availSet.has(node.id);
@@ -468,19 +517,19 @@
               </div>
 
               <div class="cz-comms-box">
-                <img src="${esc(actCfg.introComms.portrait)}" style="width:54px;height:54px;border:1px solid var(--crimson);background:#0c1018" alt="AI">
+                <img src="${esc(actCfg.introComms.portrait)}" style="width:54px;height:54px;border:1px solid var(--crimson);background:#0c1018" alt="">
                 <div>
-                  <div style="font-family:var(--font-mono);font-size:11px;color:var(--crimson);font-weight:800">⚡ INCOMING TRANSMISSION // ${esc(lastComm.speaker)}</div>
-                  <div style="font-size:13.5px;color:#e6eef8;margin-top:3px;line-height:1.45">${esc(lastComm.text || lastComm.line)}</div>
+                  <div style="font-size:12px;color:var(--amber);font-weight:800">📻 车载电台记录 · ${esc(lastComm.speaker)}</div>
+                  <div style="font-size:13.5px;color:#e6eef8;margin-top:4px;line-height:1.5">${esc(lastComm.text || lastComm.line)}</div>
                 </div>
               </div>
 
               <div class="cz-panel-box">
-                <div class="cz-telemetry" style="margin-bottom:8px">已装载指挥车战术模组 (${run.relics.length})</div>
+                <div class="cz-telemetry" style="margin-bottom:8px">已装车战术模组 (${run.relics.length})</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
                   ${
                     run.relics.length === 0
-                      ? '<span style="font-size:12px;color:var(--text-muted)">暂无模组（击败高危悬赏强敌、补给站或守桥 Boss 可获取）</span>'
+                      ? '<span style="font-size:12px;color:var(--text-muted)">暂无已装车模组（可通过重装封锁战、应急补给车厢或击败守桥强敌获取）</span>'
                       : run.relics
                           .map((rid) => {
                             const r = CZ.RELIC_MAP[rid];
@@ -499,13 +548,13 @@
 
             <div class="cz-deck-sidebar">
               <div style="display:flex;justify-content:space-between;align-items:center">
-                <span class="cz-telemetry">紧凑轮转牌库 (${run.deck.length}张)</span>
-                <span class="cz-badge">指挥官 Rank ${run.commanderRank}</span>
+                <span class="cz-telemetry">随车轮转牌组 (${run.deck.length} 张)</span>
+                <span class="cz-badge">指挥官 ${run.commanderRank} 阶</span>
               </div>
 
               ${
                 run.spareChips.length > 0
-                  ? `<button class="cz-btn sm amber" id="btn-quick-chip">🔧 立即镶嵌背包中的 ${run.spareChips.length} 枚备用芯片</button>`
+                  ? `<button class="cz-btn sm amber" id="btn-quick-chip">🔧 立即加装背包里的 ${run.spareChips.length} 枚备用芯片</button>`
                   : ''
               }
 
@@ -546,7 +595,7 @@
       document.getElementById('btn-abandon').onclick = () => {
         save.run = null;
         CZ.Storage.save();
-        CZ.notifyToast('已终止当前远征');
+        CZ.notifyToast('已结束本次远征');
         this.renderMenu();
       };
       const quickBtn = document.getElementById('btn-quick-chip');
@@ -626,7 +675,7 @@
     }
 
     // =========================================================================
-    // 4. DUAL-SLOT ENGINEERING CHIP BAY (工程芯片改装站)
+    // 4. DUAL-SLOT ENGINEERING CHIP BAY (路侧芯片焊台)
     // =========================================================================
     renderChipBay(isQuickInventoryOnly = false) {
       this.view = 'chip_bay';
@@ -640,21 +689,23 @@
       const selectedInst = run.deck.find((c) => c.uid === this.workbench.selectedUid);
       const canFreeRefresh = !isQuickInventoryOnly && !this.workbench.refreshed && CZ.Storage.hasBlackbox('bb_chip_refresh');
 
+      const compatLabels = { unit: '部队', building: '工事', spell: '战术指令' };
+
       this.screenEl.innerHTML = `
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <h2>🔧 工程芯片改装车间 // DUAL-SLOT CHIP SPLICER</h2>
-              <span class="cz-badge">⚙ 废料: <strong style="color:var(--amber)">${run.scrap}</strong></span>
-              <span class="cz-badge">🚛 耐久: <strong style="color:var(--mint)">${run.hull}/${run.maxHull}</strong></span>
+              <h2>🔧 路侧芯片焊台</h2>
+              <span class="cz-badge">⚙ 工程废料: <strong style="color:var(--amber)">${run.scrap}</strong></span>
+              <span class="cz-badge">🚛 指挥车耐久: <strong style="color:var(--mint)">${run.hull}/${run.maxHull}</strong></span>
             </div>
-            <button class="cz-btn primary" id="btn-leave-bay">${isQuickInventoryOnly ? '✓ 完成镶嵌返回沙盘' : '✓ 整备完毕 · 继续前进'}</button>
+            <button class="cz-btn primary" id="btn-leave-bay">${isQuickInventoryOnly ? '✓ 完成加装 · 返回路线图' : '✓ 整备完毕 · 继续推进'}</button>
           </div>
 
           <div class="cz-scroll-body">
             <div class="cz-workbench">
               <div class="cz-panel-box">
-                <div class="cz-telemetry" style="margin-bottom:10px">STEP 01 // 点击选择要改装或精简的目标卡牌（每张牌可镶嵌 2 枚芯片）</div>
+                <div class="cz-telemetry" style="margin-bottom:10px">一 · 点击选择要改装或裁撤的卡牌（每张牌可装入 2 枚芯片）</div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px">
                   ${run.deck
                     .map((inst) =>
@@ -670,14 +721,14 @@
               <div style="display:flex;flex-direction:column;gap:16px">
                 <div class="cz-panel-box">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                    <div class="cz-telemetry">STEP 02 // 为选中卡牌【${esc(CZ.CARDS[selectedInst?.cardId]?.name || '')}】焊接芯片 (${selectedInst?.chips.length || 0}/2 槽)</div>
-                    ${canFreeRefresh ? `<button class="cz-btn sm" id="btn-refresh-chips">↻ 免费刷新芯片</button>` : ''}
+                    <div class="cz-telemetry">二 · 为【${esc(CZ.CARDS[selectedInst?.cardId]?.name || '')}】加装芯片 (${selectedInst?.chips.length || 0}/2 槽)</div>
+                    ${canFreeRefresh ? `<button class="cz-btn sm" id="btn-refresh-chips">↻ 免费换一批芯片</button>` : ''}
                   </div>
 
                   ${
                     run.spareChips.length > 0
                       ? `<div style="margin-bottom:12px">
-                           <div style="font-size:12px;color:var(--cyan);margin-bottom:6px">背包免费备用芯片：</div>
+                           <div style="font-size:12px;color:var(--cyan);margin-bottom:6px">随车备用芯片（免费装入）：</div>
                            <div style="display:flex;flex-direction:column;gap:6px">
                              ${run.spareChips
                                .map((cid, idx) => {
@@ -688,7 +739,7 @@
                                        <strong style="color:${ch.color}">[${esc(ch.badge)}] ${esc(ch.name)}</strong>
                                        <div style="font-size:11.5px;color:#b8cbe0">${esc(ch.desc)}</div>
                                      </div>
-                                     <button class="cz-btn sm primary" data-use-spare="${idx}">免费镶嵌</button>
+                                     <button class="cz-btn sm primary" data-use-spare="${idx}">免费装入</button>
                                    </div>
                                  `;
                                })
@@ -706,11 +757,12 @@
                                if (!cid) return '';
                                const ch = CZ.CHIP_MAP[cid];
                                const price = 45;
+                               const compatTxt = ch.compatible.map((k) => compatLabels[k] || k).join(' / ');
                                return `
                                  <div style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:#121b28;border:1px solid rgba(255,255,255,0.12);border-left:3px solid ${ch.color}">
                                    <div>
                                      <strong style="color:${ch.color}">[${esc(ch.badge)}] ${esc(ch.name)}</strong>
-                                     <span style="font-size:11px;color:var(--text-muted);margin-left:6px">适用: ${ch.compatible.join('/')}</span>
+                                     <span style="font-size:11px;color:var(--text-muted);margin-left:6px">适用: ${esc(compatTxt)}</span>
                                      <div style="font-size:11.5px;color:#c2d4e8;margin-top:2px">${esc(ch.desc)}</div>
                                    </div>
                                    <button class="cz-btn sm amber" data-buy-chip="${idx}" ${run.scrap < price ? 'disabled' : ''}>焊接 (${price}⚙)</button>
@@ -727,10 +779,10 @@
                   !isQuickInventoryOnly
                     ? `<div class="cz-panel-box" style="display:flex;gap:10px;flex-wrap:wrap">
                          <button class="cz-btn" id="btn-repair" ${this.workbench.repaired || run.scrap < 35 || run.hull >= run.maxHull ? 'disabled' : ''}>
-                           🛠 修复车体 +25% 耐久 (35⚙)
+                           🛠 抢修车体 +25% 耐久 (35⚙)
                          </button>
                          <button class="cz-btn danger" id="btn-purge" ${this.workbench.purged || run.scrap < 40 || run.deck.length <= 6 ? 'disabled' : ''}>
-                           🔥 销毁选中冗余卡牌 (40⚙ · 保持紧凑轮转)
+                           🔥 裁撤选中卡牌 (40⚙ · 加快主力轮转)
                          </button>
                        </div>`
                     : ''
@@ -755,12 +807,12 @@
           const cid = run.spareChips[sIdx];
           const res = CZ.Expedition.socketChipToCard(run, this.workbench.selectedUid, cid);
           if (!res.ok) {
-            CZ.notifyToast('无法镶嵌', res.reason);
+            CZ.notifyToast('无法装入芯片', res.reason);
             return;
           }
           run.spareChips.splice(sIdx, 1);
           CZ.Storage.save();
-          CZ.notifyToast('芯片镶嵌成功！');
+          CZ.notifyToast('芯片已装入卡牌');
           this.renderChipBay(isQuickInventoryOnly);
         };
       });
@@ -772,13 +824,13 @@
           if (run.scrap < 45) return;
           const res = CZ.Expedition.socketChipToCard(run, this.workbench.selectedUid, cid);
           if (!res.ok) {
-            CZ.notifyToast('无法镶嵌该卡牌', res.reason);
+            CZ.notifyToast('无法装入该卡牌', res.reason);
             return;
           }
           run.scrap -= 45;
           this.workbench.shopChips[idx] = null;
           CZ.Storage.save();
-          CZ.notifyToast('战术芯片焊接完成！');
+          CZ.notifyToast('战术芯片焊接完成');
           this.renderChipBay(isQuickInventoryOnly);
         };
       });
@@ -809,14 +861,14 @@
         purgeBtn.onclick = () => {
           const res = CZ.Expedition.purgeCardFromDeck(run, this.workbench.selectedUid);
           if (!res.ok) {
-            CZ.notifyToast('无法销毁', res.reason);
+            CZ.notifyToast('无法裁撤', res.reason);
             return;
           }
           run.scrap -= 40;
           this.workbench.purged = true;
           this.workbench.selectedUid = run.deck[0]?.uid || null;
           CZ.Storage.save();
-          CZ.notifyToast('已热熔精简 1 张卡牌！');
+          CZ.notifyToast('已裁撤 1 张冗余卡牌');
           this.renderChipBay(isQuickInventoryOnly);
         };
       }
@@ -828,7 +880,7 @@
     }
 
     // =========================================================================
-    // 5. SIGNAL NARRATIVE EVENT & COMMAND SUPPLY CACHE & REWARD SCREEN
+    // 5. SIGNAL EVENT, SUPPLY CACHE & SPOILS REWARD (含幕间剧情推进)
     // =========================================================================
     renderEvent(node) {
       this.view = 'event';
@@ -839,12 +891,12 @@
       this.screenEl.innerHTML = `
         <div class="cz-shell">
           <div class="cz-header">
-            <div class="cz-header-title"><h2>📡 盲区加密信号遭遇 // SIGNAL ENCOUNTER</h2></div>
+            <div class="cz-header-title"><h2>📡 栈桥异常联络</h2></div>
             <span class="cz-badge">🚛 耐久: ${run.hull}/${run.maxHull} · ⚙ 废料: ${run.scrap}</span>
           </div>
           <div class="cz-scroll-body" style="display:flex;align-items:center;justify-content:center">
             <div class="cz-panel-box" style="max-width:680px;width:100%">
-              <div class="cz-telemetry">// ${esc(evt.speaker)}</div>
+              <div class="cz-telemetry">联络频道 · ${esc(evt.speaker)}</div>
               <h2 style="margin:8px 0 12px;font-size:24px">${esc(evt.title)}</h2>
               <p style="font-size:14.5px;line-height:1.68;color:#cddcf0;margin-bottom:22px">${esc(evt.desc)}</p>
               <div style="display:flex;flex-direction:column;gap:12px">
@@ -881,38 +933,38 @@
           const pick = valid[Math.floor(Math.random() * valid.length)];
           CZ.Expedition.socketChipToCard(run, target.uid, pick.id);
         }
-        CZ.notifyToast('过载焊接完成！', `【${CZ.CARDS[target.cardId].name}】已获得双芯片强化`);
+        CZ.notifyToast('搭电硬焊完成', `【${CZ.CARDS[target.cardId].name}】已装入 2 枚芯片`);
       } else if (effect === 'free_chip_and_gold') {
         const ch = CZ.Expedition.rollChipOffers(1)[0];
         run.spareChips.push(ch);
         run.scrap += 65;
-        CZ.notifyToast('获得 1 枚备用芯片 + 65 废料');
+        CZ.notifyToast('回收 1 枚备用芯片与 65 工程废料');
       } else if (effect === 'hull_for_flagship') {
         run.hull = Math.max(200, run.hull - Math.round(run.maxHull * 0.12));
         const flagPool = CZ.PLAYABLE_CARDS.filter((c) => c.rarity === 'flagship' || c.rarity === 'rare');
         const pick = flagPool[Math.floor(Math.random() * flagPool.length)];
         CZ.Expedition.addCardToDeck(run, pick.id);
-        CZ.notifyToast(`已招募【${pick.name}】入队！`);
+        CZ.notifyToast(`已接应【${pick.name}】入队`);
       } else if (effect === 'heal_and_purge') {
         run.hull = Math.min(run.maxHull, run.hull + Math.round(run.maxHull * 0.22));
         const removable = run.deck.find((c) => CZ.CARDS[c.cardId].rarity === 'starter' && c.chips.length === 0);
         if (removable && run.deck.length > 6) CZ.Expedition.purgeCardFromDeck(run, removable.uid);
-        CZ.notifyToast('已修复车体并精简 1 张基础牌');
+        CZ.notifyToast('已修复车体并裁撤 1 张基础旧牌');
       } else if (effect === 'relic_boss_buff') {
         const rel = CZ.Expedition.rollRelicOffer(run);
         if (rel) run.relics.push(rel);
         run.bossShieldPenalty = (run.bossShieldPenalty || 0) + 260;
-        CZ.notifyToast(`获得模组【${CZ.RELIC_MAP[rel]?.name}】`, '本幕守桥 Boss 护盾 +260');
+        CZ.notifyToast(`已下载模组【${CZ.RELIC_MAP[rel]?.name}】`, '本幕守桥强敌护盾 +260');
       } else if (effect === 'upgrade_commander') {
         run.commanderRank = Math.min(4, run.commanderRank + 1);
         run.scrap += 90;
-        CZ.notifyToast(`指挥官晋升至 Rank ${run.commanderRank}，废料 +90！`);
+        CZ.notifyToast(`指挥官升至 ${run.commanderRank} 阶，废料 +90`);
       } else if (effect === 'purge_and_lightweight') {
         const removable = run.deck.find((c) => CZ.CARDS[c.cardId].rarity !== 'champion');
         if (removable && run.deck.length > 6) CZ.Expedition.purgeCardFromDeck(run, removable.uid);
         const heavy = run.deck.find((c) => CZ.CARDS[c.cardId].cost >= 3 && c.chips.length < 2);
         if (heavy) CZ.Expedition.socketChipToCard(run, heavy.uid, 'chip_lightweight');
-        CZ.notifyToast('牌组已精炼，主力卡获得 [-1⚡ 轻量化]！');
+        CZ.notifyToast('编制已精简，主力卡装入【轻量化 -1⚡】');
       } else {
         run.hull = Math.min(run.maxHull, run.hull + Math.round(run.maxHull * 0.3));
         run.scrap += 75;
@@ -930,20 +982,20 @@
       this.screenEl.innerHTML = `
         <div class="cz-shell">
           <div class="cz-header">
-            <h2>📦 指挥车黑匣补给站 // COMMAND SUPPLY</h2>
-            <span class="cz-badge">三选一战前整备</span>
+            <h2>📦 应急军需车厢</h2>
+            <span class="cz-badge">决战前整备三选一</span>
           </div>
           <div class="cz-scroll-body" style="display:flex;align-items:center;justify-content:center">
             <div class="cz-panel-box" style="max-width:680px;width:100%;display:flex;flex-direction:column;gap:12px">
-              <div class="cz-telemetry">// 选择一项战前补给方案（随后迎战本幕守桥 Boss）</div>
+              <div class="cz-telemetry">选择一项补给方案（随后迎战本幕守桥强敌）</div>
               <button class="cz-btn primary" id="sup-rank" style="justify-content:flex-start;padding:15px">
-                🎖 <strong>晋升主角指挥官等级 (Rank +1)</strong> · 并修复指挥车 +25% 耐久
+                🎖 <strong>指挥官战地升阶 (+1 阶)</strong> · 同时修复指挥车 +25% 耐久
               </button>
               <button class="cz-btn amber" id="sup-relic" style="justify-content:flex-start;padding:15px">
-                ◆ <strong>装载战术模组【${esc(relicDef?.name || '备用反应堆')}】</strong>：${esc(relicDef?.desc || '')}
+                ◆ <strong>加装车载模组【${esc(relicDef?.name || '副反应堆')}】</strong>：${esc(relicDef?.desc || '')}
               </button>
               <button class="cz-btn" id="sup-chips" style="justify-content:flex-start;padding:15px">
-                💾 <strong>领取 2 枚随机战术芯片</strong>（可在沙盘随时免费镶嵌至任意卡牌）
+                💾 <strong>拆取 2 枚随机战术芯片</strong>（可在路线图随时免费装入卡牌）
               </button>
             </div>
           </div>
@@ -975,22 +1027,38 @@
       if (!run || !run.pendingReward) return this.renderExpeditionMap();
       const rw = run.pendingReward;
 
+      let actTransitionBeat = null;
+      if (rw.advanceToAct === 2) {
+        actTransitionBeat = { title: '第一幕桥段已打通 · 驶向盲雾船闸', text: CZ.STORY_BEATS.act1Clear };
+      } else if (rw.advanceToAct === 3) {
+        actTransitionBeat = { title: '第二幕隔离带已突破 · 逼近零号主桥塔', text: CZ.STORY_BEATS.act2Clear };
+      }
+
       this.screenEl.innerHTML = `
         <div class="cz-shell">
           <div class="cz-header">
-            <h2>🏆 栈桥推进战利品 // OPERATION SPOILS</h2>
-            <span class="cz-badge" style="color:var(--amber)">已获工程废料 +${rw.scrapGain}⚙</span>
+            <h2>🏆 路段清障补给</h2>
+            <span class="cz-badge" style="color:var(--amber)">已回收工程废料 +${rw.scrapGain}⚙</span>
           </div>
           <div class="cz-scroll-body" style="max-width:1060px;margin:0 auto;display:flex;flex-direction:column;gap:18px">
+            ${
+              actTransitionBeat
+                ? `<div class="cz-story-box">
+                     <div style="font-weight:800;color:var(--amber);margin-bottom:4px">🚛 车队推进日志 · ${esc(actTransitionBeat.title)}</div>
+                     <div>${esc(actTransitionBeat.text)}</div>
+                   </div>`
+                : ''
+            }
+
             ${
               rw.relicId && CZ.RELIC_MAP[rw.relicId]
                 ? `<div class="cz-panel-box" style="display:flex;justify-content:space-between;align-items:center">
                      <div>
-                       <div class="cz-telemetry">指挥车战术模组掉落</div>
+                       <div class="cz-telemetry">缴获车载战术模组</div>
                        <div style="font-size:16px;font-weight:800;color:${CZ.RELIC_MAP[rw.relicId].color};margin-top:4px">◆ ${esc(CZ.RELIC_MAP[rw.relicId].name)}</div>
                        <div style="font-size:12.5px;color:#b8cbe0">${esc(CZ.RELIC_MAP[rw.relicId].desc)}</div>
                      </div>
-                     <button class="cz-btn amber" id="btn-claim-relic">装载模组</button>
+                     <button class="cz-btn amber" id="btn-claim-relic">装入指挥车</button>
                    </div>`
                 : ''
             }
@@ -999,7 +1067,7 @@
               rw.chipChoices && rw.chipChoices.length > 0
                 ? `<div class="cz-panel-box" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
                      <div>
-                       <div class="cz-telemetry">战利品战术芯片（择一收入背包，随时免费镶嵌）</div>
+                       <div class="cz-telemetry">战地缴获芯片（择一收入背包，随时免费装入卡牌）</div>
                      </div>
                      <div style="display:flex;gap:8px;flex-wrap:wrap">
                        ${rw.chipChoices
@@ -1018,10 +1086,10 @@
             <div class="cz-panel-box">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
                 <div>
-                  <div class="cz-telemetry">干员与装备增援（三选一加入轮转牌库 · 当前牌库 ${run.deck.length} 张）</div>
-                  <div style="font-size:12px;color:var(--text-muted);margin-top:3px">提示：保持 8~10 张紧凑牌组可加快王牌循环；若无需新卡可跳过并折算 +25⚙ 废料！</div>
+                  <div class="cz-telemetry">干员与装备增援（三选一编入牌组 · 当前牌组 ${run.deck.length} 张）</div>
+                  <div style="font-size:12px;color:var(--text-muted);margin-top:3px">提示：将牌组维持在 8~10 张能让主力卡更快回到手中；不需要新牌时可直接跳过换取废料。</div>
                 </div>
-                <button class="cz-btn" id="btn-skip-draft">跳过选牌 (+25⚙ 废料 · 继续前进)</button>
+                <button class="cz-btn" id="btn-skip-draft">${rw.advanceToAct ? `跳过选牌 (+25⚙ · 驶入第 ${rw.advanceToAct} 幕)` : '跳过选牌 (+25⚙ 废料 · 继续前进)'}</button>
               </div>
 
               <div style="display:flex;gap:18px;justify-content:center;flex-wrap:wrap">
@@ -1030,7 +1098,7 @@
                     (cid) => `
                   <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
                     ${renderCardHtml(cid)}
-                    <button class="cz-btn sm primary" data-draft-card="${cid}">招募入队</button>
+                    <button class="cz-btn sm primary" data-draft-card="${cid}">编入车队</button>
                   </div>
                 `
                   )
@@ -1049,6 +1117,9 @@
           run.spareChips.push(rw.chipChoices[0]);
         }
         if (rw.advanceToAct) {
+          if (actTransitionBeat) {
+            run.commsLog.push({ speaker: '车队行车日志', text: actTransitionBeat.text });
+          }
           run.act = rw.advanceToAct;
           run.row = 0;
           run.currentNodeId = null;
@@ -1066,7 +1137,7 @@
           if (!run.relics.includes(rw.relicId)) run.relics.push(rw.relicId);
           rw.relicId = null;
           CZ.Storage.save();
-          CZ.notifyToast('战术模组已装载！');
+          CZ.notifyToast('车载模组已安装');
           this.renderReward();
         };
       }
@@ -1077,7 +1148,7 @@
           run.spareChips.push(cid);
           rw.chipChoices = [];
           CZ.Storage.save();
-          CZ.notifyToast(`已收取【${CZ.CHIP_MAP[cid]?.name}】至背包`);
+          CZ.notifyToast(`已将【${CZ.CHIP_MAP[cid]?.name}】收入背包`);
           this.renderReward();
         };
       });
@@ -1097,7 +1168,7 @@
     }
 
     // =========================================================================
-    // 6. FULL-WIDTH TACTICAL COMBAT SCREEN & LIVE HUD
+    // 6. FULL-WIDTH TACTICAL COMBAT SCREEN, PROLOGUE COACH & LIVE HUD
     // =========================================================================
     startBattle(levelConfig, opts = {}) {
       this.destroyBattle();
@@ -1108,7 +1179,22 @@
         CZ.audio.playBgm(levelConfig.boss && opts.node?.type === 'boss' ? 'boss' : 'combat');
       }
 
-      const cmd = CZ.COMMANDERS[opts.commanderId || 'cmd_aegis'] || CZ.COMMANDERS.cmd_aegis;
+      const cmd = CZ.COMMANDERS[opts.commanderId || levelConfig.commanderId || 'cmd_aegis'] || CZ.COMMANDERS.cmd_aegis;
+      const isPrologue = Boolean(opts.isPrologue);
+
+      if (isPrologue) {
+        this.prologueState = {
+          step: 0,
+          renderedStep: -1,
+          briefingOpen: true,
+          stepEnteredAt: 0,
+          decoyPlayed: false,
+        };
+      }
+
+      const briefingCfg = CZ.PROLOGUE_CONFIG.introBriefing;
+      const isEn = CZ.getLang() === 'en-US';
+      const briefingLines = isEn ? briefingCfg.enLines : briefingCfg.lines;
 
       this.screenEl.innerHTML = `
         <div class="cz-battle-root">
@@ -1120,9 +1206,10 @@
             </div>
 
             <div style="display:flex;align-items:center;gap:12px">
+              ${isPrologue ? `<span class="cz-badge" style="color:var(--amber)">序章实战教学</span>` : ''}
               <span class="cz-badge" id="hud-clock">03:00</span>
               <span class="cz-badge" id="hud-phase" style="color:var(--cyan)">1.0× 常规推进</span>
-              <span class="cz-badge" id="hud-ai-intent" title="敌方桥控AI即将投放的下一张编制">敌军动向: 侦测中</span>
+              <span class="cz-badge" id="hud-ai-intent" title="敌方哨站即将投入的下一支编制">敌军动向: 侦测中</span>
             </div>
 
             <div class="cz-fort-meter" style="justify-content:flex-end">
@@ -1131,13 +1218,35 @@
               <span style="font-size:12px;font-weight:800;color:var(--crimson)">敌桥控中枢</span>
               <button class="cz-btn sm" id="hud-btn-speed">1.0×</button>
               <button class="cz-btn sm" id="hud-btn-pause">⏸</button>
-              <button class="cz-btn sm danger" id="hud-btn-exit">撤离</button>
+              <button class="cz-btn sm danger" id="hud-btn-exit">${isPrologue ? '退出教学' : '撤离'}</button>
             </div>
           </div>
 
           <div class="cz-canvas-stage">
             <canvas id="battle-canvas" width="1280" height="720"></canvas>
-            <div class="cz-event-banner" id="hud-banner">${esc(CZ.t('hud_deploy_hint'))}</div>
+            ${
+              isPrologue
+                ? `<div class="cz-prologue-coach" id="prologue-coach"></div>
+                   <div class="cz-prologue-briefing" id="prologue-briefing">
+                     <div class="cz-prologue-briefing-card">
+                       <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+                         <img src="${esc(briefingCfg.portrait)}" style="width:60px;height:60px;object-fit:cover;border:1.5px solid var(--amber)" alt="">
+                         <div>
+                           <div style="font-size:12px;color:var(--amber);font-weight:800">📻 紧急抢险频道 · ${esc(briefingCfg.speaker)}</div>
+                           <h3 style="margin:4px 0 0;font-size:20px">${esc(CZ.PROLOGUE_CONFIG.name)}</h3>
+                         </div>
+                       </div>
+                       <p style="font-size:14px;line-height:1.65;color:#dce8f6;margin:0 0 10px">${esc(briefingLines[0])}</p>
+                       <p style="font-size:14px;line-height:1.65;color:#ffffff;font-weight:700;margin:0 0 18px">${esc(briefingLines[1])}</p>
+                       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+                         <button class="cz-btn sm" id="btn-skip-prologue-intro">跳过教学，直接编队发车 →</button>
+                         <button class="cz-btn primary" id="btn-begin-prologue">▶ 开始引桥破障</button>
+                       </div>
+                     </div>
+                   </div>`
+                : ''
+            }
+            <div class="cz-event-banner" id="hud-banner" style="${isPrologue ? 'top:auto;bottom:12px' : ''}">${esc(CZ.t('hud_deploy_hint'))}</div>
             <div class="cz-inspector-float" id="hud-inspector" style="display:none"></div>
           </div>
 
@@ -1152,7 +1261,7 @@
               </button>
               <div class="cz-energy-box">
                 <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:12px;font-weight:800">
-                  <span>⚡ TACTICAL ENERGY</span>
+                  <span>⚡ 战术能量</span>
                   <span id="hud-energy-txt" style="color:var(--cyan)">5.0 / 10</span>
                 </div>
                 <div class="cz-energy-segments" id="hud-energy-segs">
@@ -1166,8 +1275,8 @@
             <div class="cz-next-cluster">
               <div class="cz-next-slot" id="hud-next-slot"></div>
               <button class="cz-btn amber" id="hud-mulligan-btn" style="flex-direction:column;padding:12px 14px;gap:4px">
-                <span>↻ 战术重调 [R]</span>
-                <span id="hud-mulligan-sub" style="font-size:11px;font-family:var(--font-mono)">1⚡ 换入NEXT</span>
+                <span>↻ 重调手牌 [R]</span>
+                <span id="hud-mulligan-sub" style="font-size:11px;font-family:var(--font-mono)">1⚡ 换下一张</span>
               </button>
             </div>
           </div>
@@ -1181,9 +1290,37 @@
           const banner = document.getElementById('hud-banner');
           if (banner) banner.textContent = `◈ ${ev.title}：${ev.text}`;
         },
+        onCardPlayed: (info) => {
+          if (this.prologueState && this.prologueState.step === 1) {
+            const c = CZ.CARDS[info.cardId];
+            if (info.cardId === 'veil_decoy' || (c && c.type === 'building')) {
+              this.prologueState.decoyPlayed = true;
+            }
+          }
+          this.syncBattleHud(true);
+        },
         onHudChange: () => this.syncBattleHud(false),
         onEnd: (result) => this.handleBattleFinished(result, opts),
       });
+
+      if (isPrologue) {
+        this.battle.paused = true;
+        const beginBtn = document.getElementById('btn-begin-prologue');
+        const skipIntroBtn = document.getElementById('btn-skip-prologue-intro');
+        if (beginBtn) {
+          beginBtn.onclick = () => {
+            if (CZ.audio) CZ.audio.play('command_skill');
+            const modal = document.getElementById('prologue-briefing');
+            if (modal) modal.remove();
+            if (this.prologueState) this.prologueState.briefingOpen = false;
+            if (this.battle) this.battle.paused = false;
+            this.syncBattleHud(true);
+          };
+        }
+        if (skipIntroBtn) {
+          skipIntroBtn.onclick = () => this.skipPrologueToBriefing();
+        }
+      }
 
       document.getElementById('hud-cmd-btn').onclick = () => {
         this.battle.triggerCommanderSkill();
@@ -1201,11 +1338,13 @@
         this.syncBattleHud(true);
       };
       document.getElementById('hud-btn-pause').onclick = () => {
+        if (this.prologueState && this.prologueState.briefingOpen) return;
         this.battle.paused = !this.battle.paused;
         this.syncBattleHud(true);
       };
       document.getElementById('hud-btn-exit').onclick = () => {
-        if (opts.isExpedition) this.renderExpeditionMap();
+        if (opts.isPrologue) this.renderMenu();
+        else if (opts.isExpedition) this.renderExpeditionMap();
         else this.renderSkirmish();
       };
 
@@ -1214,9 +1353,107 @@
       this.hudTimer = setInterval(() => this.syncBattleHud(false), 100);
     }
 
+    skipPrologueToBriefing() {
+      const save = CZ.Storage.get();
+      save.meta.prologueDone = true;
+      CZ.Storage.save();
+      this.destroyBattle();
+      this.renderBriefing();
+    }
+
+    updatePrologueProgress() {
+      const b = this.battle;
+      const ps = this.prologueState;
+      if (!b || !ps) return new Set();
+
+      // Prevent premature outpost destruction during Steps 0 & 1 so Step 2 always teaches outpost breach cleanly
+      const eOutpost = b.forts.enemyOutposts[0];
+      if (ps.step < 2 && eOutpost && eOutpost.alive && eOutpost.hp < 140) {
+        eOutpost.hp = 140;
+      }
+
+      if (ps.step === 0) {
+        if (b.stats.cardsPlayed >= 2 || (b.stats.cardsPlayed >= 1 && b.elapsed >= 10)) {
+          ps.step = 1;
+          ps.stepEnteredAt = b.elapsed;
+          b.playCardEffect('enemy', 'veil_hound', 0, 720, { y: 360 });
+          b.energy = Math.max(b.energy, 4.0);
+          if (!b.hand.some((c) => c.cardId === 'veil_decoy')) {
+            const decoyEntry = { uid: 'tut_decoy_inject', cardId: 'veil_decoy', chips: [] };
+            if (b.hand.length < b.handLimit) b.hand.push(decoyEntry);
+            else b.hand[0] = decoyEntry;
+          }
+          b.emitEvent('凛铁 · 现场引导', '敌方放出了专拆建筑的【爆破机械犬】！把【全息诱饵桩】拖到车道两侧引开它们');
+          this.lastHandSig = '';
+        }
+      } else if (ps.step === 1) {
+        const anyEnemyHound = b.entities.some((e) => e.alive && e.side === 'enemy' && e.cardId === 'veil_hound');
+        if (ps.decoyPlayed || b.stats.tauntPulls >= 1 || (b.elapsed - ps.stepEnteredAt >= 12 && !anyEnemyHound)) {
+          ps.step = 2;
+          ps.stepEnteredAt = b.elapsed;
+          b.energy = Math.min(b.maxEnergy, b.energy + 2.0);
+          b.emitEvent('凛铁 · 现场引导', '爆破犬已被诱饵牵制！增派部队击毁前方的【敌方1号前哨】推进战线');
+          this.lastHandSig = '';
+        }
+      } else if (ps.step === 2) {
+        if (b.stats.outpostsDestroyed >= 1 || (eOutpost && !eOutpost.alive)) {
+          ps.step = 3;
+          ps.stepEnteredAt = b.elapsed;
+          b.commandCd = 0;
+          b.mulliganCd = 0;
+          b.energy = Math.min(b.maxEnergy, b.energy + 2.0);
+          b.emitEvent('凛铁 · 现场引导', '部署线已大幅前推！按 [Q] 开启铁幕护盾，贴前线投兵摧毁右侧【桥控主中枢】');
+          this.lastHandSig = '';
+        }
+      }
+
+      const coachEl = document.getElementById('prologue-coach');
+      if (coachEl && ps.renderedStep !== ps.step) {
+        ps.renderedStep = ps.step;
+        const steps = CZ.PROLOGUE_CONFIG.steps;
+        const cur = steps[ps.step] || steps[steps.length - 1];
+        const isEn = CZ.getLang() === 'en-US';
+        const title = isEn && cur.enTitle ? cur.enTitle : cur.title;
+        const text = isEn && cur.enText ? cur.enText : cur.text;
+
+        const pills = steps
+          .map((_, idx) => `<span class="cz-step-pill ${idx < ps.step ? 'done' : idx === ps.step ? 'active' : ''}"></span>`)
+          .join('');
+
+        coachEl.innerHTML = `
+          <img src="${esc(CZ.PROLOGUE_CONFIG.introBriefing.portrait)}" alt="">
+          <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;font-size:12.5px;font-weight:800;color:var(--amber)">
+              <span>${esc(title)}</span>
+              <span class="cz-step-pills">${pills}</span>
+            </div>
+            <div style="font-size:13px;color:#edf4fc;margin-top:3px;line-height:1.45">${esc(text)}</div>
+          </div>
+          <button class="cz-btn sm" id="btn-coach-skip" style="flex-shrink:0">跳过引导 →</button>
+        `;
+        const skipBtn = document.getElementById('btn-coach-skip');
+        if (skipBtn) skipBtn.onclick = () => this.skipPrologueToBriefing();
+      }
+
+      const highlightCardIds = new Set();
+      if (ps.step === 0) {
+        highlightCardIds.add('aegis_shield');
+        highlightCardIds.add('aegis_rifle');
+      } else if (ps.step === 1) {
+        highlightCardIds.add('veil_decoy');
+      } else if (ps.step === 2) {
+        highlightCardIds.add('champ_aegis');
+        highlightCardIds.add('aegis_shield');
+        highlightCardIds.add('aegis_rifle');
+      }
+      return highlightCardIds;
+    }
+
     syncBattleHud(forceHandRebuild = false) {
       const b = this.battle;
       if (!b || this.view !== 'battle') return;
+
+      const highlightCardIds = this.prologueState ? this.updatePrologueProgress() : new Set();
 
       const pCore = b.forts.playerCore;
       const eCore = b.forts.enemyCore;
@@ -1238,7 +1475,7 @@
 
       const phaseEl = document.getElementById('hud-phase');
       if (phaseEl) {
-        const names = ['1.0× 常规推进', '2.0× 能量倍增', '3.0× 终局超载'];
+        const names = ['1.0× 常规推进', '2.0× 能量提速', '3.0× 决战超载'];
         phaseEl.textContent = b.paused ? '⏸ 已暂停' : names[b.phaseIndex];
         phaseEl.style.color = b.phaseIndex === 2 ? 'var(--crimson)' : b.phaseIndex === 1 ? 'var(--amber)' : 'var(--cyan)';
       }
@@ -1268,8 +1505,10 @@
       const cmdCd = document.getElementById('hud-cmd-cd');
       if (cmdBtn && cmdCd) {
         cmdBtn.disabled = b.commandCd > 0 || b.paused;
-        cmdCd.textContent = b.commandCd > 0 ? `充能中 ${b.commandCd.toFixed(1)}s` : '就绪 · 按 [Q] 释放！';
+        cmdCd.textContent = b.commandCd > 0 ? `充能中 ${b.commandCd.toFixed(1)}s` : '就绪 · 按 [Q] 释放';
         cmdCd.style.color = b.commandCd > 0 ? 'var(--text-muted)' : 'var(--mint)';
+        const pulseQ = Boolean(this.prologueState && this.prologueState.step === 3 && b.stats.commandSkillsUsed === 0 && b.commandCd <= 0);
+        cmdBtn.classList.toggle('cz-tutorial-pulse', pulseQ);
       }
 
       // Mulligan [R]
@@ -1277,11 +1516,15 @@
       const mulSub = document.getElementById('hud-mulligan-sub');
       if (mulBtn && mulSub) {
         mulBtn.disabled = b.mulliganCd > 0 || b.energy < b.mulliganCost || !b.nextCard || b.paused;
-        mulSub.textContent = b.mulliganCd > 0 ? `冷却 ${b.mulliganCd.toFixed(1)}s` : `${b.mulliganCost}⚡ 换入NEXT`;
+        mulSub.textContent = b.mulliganCd > 0 ? `冷却 ${b.mulliganCd.toFixed(1)}s` : `${b.mulliganCost}⚡ 换下一张`;
+        const pulseR = Boolean(this.prologueState && this.prologueState.step === 3 && b.stats.mulligansUsed === 0 && b.mulliganCd <= 0);
+        mulBtn.classList.toggle('cz-tutorial-pulse', pulseR);
       }
 
       // Hand Cards
-      const sig = b.hand.map((x) => `${x.uid}:${x.chips.join(',')}`).join('|') + `|sel=${b.selectedIndex}`;
+      const sig =
+        b.hand.map((x) => `${x.uid}:${x.chips.join(',')}`).join('|') +
+        `|sel=${b.selectedIndex}|tut=${Array.from(highlightCardIds).join(',')}`;
       const handWrap = document.getElementById('hud-hand');
       if (handWrap && (forceHandRebuild || sig !== this.lastHandSig)) {
         this.lastHandSig = sig;
@@ -1290,6 +1533,7 @@
             renderCardHtml(item, {
               selected: b.selectedIndex === idx,
               unaffordable: b.energy + 1e-6 < b.getEffectiveCost(item),
+              tutorialPulse: highlightCardIds.has(item.cardId) && b.energy + 1e-6 >= b.getEffectiveCost(item),
               hotkey: String(idx + 1),
               dataAttrs: `data-hand-idx="${idx}"`,
             })
@@ -1300,12 +1544,9 @@
           const idx = Number(cardEl.getAttribute('data-hand-idx'));
           cardEl.onpointerdown = (ev) => {
             if (ev.button !== undefined && ev.button !== 0) return;
+            if (this.prologueState && this.prologueState.briefingOpen) return;
             ev.preventDefault();
-            if (b.selectedIndex === idx && !this.draggingCardIdx) {
-              b.selectCard(idx);
-            } else {
-              b.selectCard(idx);
-            }
+            b.selectCard(idx);
             this.draggingCardIdx = idx;
             b.pointer.dragging = true;
             this.syncBattleHud(true);
@@ -1316,7 +1557,9 @@
           const idx = Number(cardEl.getAttribute('data-hand-idx'));
           const item = b.hand[idx];
           if (item) {
-            cardEl.classList.toggle('unaffordable', b.energy + 1e-6 < b.getEffectiveCost(item));
+            const canAfford = b.energy + 1e-6 >= b.getEffectiveCost(item);
+            cardEl.classList.toggle('unaffordable', !canAfford);
+            cardEl.classList.toggle('cz-tutorial-pulse', highlightCardIds.has(item.cardId) && canAfford);
           }
         });
       }
@@ -1336,7 +1579,7 @@
             <div style="height:3px;background:#1a2536;margin-top:3px"><div style="height:100%;width:${reloadPct}%;background:var(--cyan)"></div></div>
           `;
         } else {
-          nextSlot.innerHTML = `<div style="font-size:11px;color:var(--text-muted)">全手牌在握</div>`;
+          nextSlot.innerHTML = `<div style="font-size:11px;color:var(--text-muted)">全手牌就位</div>`;
         }
       }
 
@@ -1369,10 +1612,10 @@
               <button class="cz-btn sm" id="insp-close">×</button>
             </div>
             <div style="font-family:var(--font-mono);font-size:12px;margin-top:5px">
-              HP: ${Math.ceil(e.hp)} / ${e.maxHp} ${e.shield > 0 ? `· 护盾: ${Math.ceil(e.shield)}` : ''} ${e.armor > 0 ? `· 护甲: ${e.armor}` : ''}
+              生命: ${Math.ceil(e.hp)} / ${e.maxHp} ${e.shield > 0 ? `· 护盾: ${Math.ceil(e.shield)}` : ''} ${e.armor > 0 ? `· 护甲: ${e.armor}` : ''}
             </div>
             <div style="font-size:11.5px;color:#b8cbe0;margin-top:4px">${esc(info.targetRule)}</div>
-            ${info.bossNextSkill ? `<div style="font-size:11.5px;color:var(--amber);margin-top:4px">⚠ Boss 下次大招倒计时: ${info.bossNextSkill}s</div>` : ''}
+            ${info.bossNextSkill ? `<div style="font-size:11.5px;color:var(--amber);margin-top:4px">⚠ 强敌下次大招倒计时: ${info.bossNextSkill}s</div>` : ''}
             ${info.statuses.length ? `<div style="font-size:11px;color:var(--violet);margin-top:4px">状态: ${esc(info.statuses.join(' · '))}</div>` : ''}
           `;
           const cl = document.getElementById('insp-close');
@@ -1385,10 +1628,25 @@
       this.destroyBattle();
       const save = CZ.Storage.get();
 
+      if (opts.isPrologue) {
+        let firstBonus = 0;
+        if (outcome.victory && !save.meta.prologueDone) {
+          save.meta.prologueDone = true;
+          firstBonus = 60;
+          save.meta.blackbox += firstBonus;
+          CZ.Storage.save();
+        } else if (outcome.victory) {
+          save.meta.prologueDone = true;
+          CZ.Storage.save();
+        }
+        this.renderPrologueSummary(outcome, firstBonus);
+        return;
+      }
+
       if (opts.isExpedition && save.run) {
         const res = CZ.Expedition.completeBattleNode(save.run, opts.node, outcome);
         if (res.runEnded) {
-          this.renderRunSummary(res.victory, outcome, res.earnedBlackbox);
+          this.renderRunSummary(res.victory, outcome, res.earnedBlackbox, false);
         } else {
           this.renderReward();
         }
@@ -1406,30 +1664,101 @@
       this.renderRunSummary(outcome.victory, outcome, outcome.victory ? 35 : 10, true);
     }
 
-    renderRunSummary(victory, outcome, earnedBlackbox, isSkirmish = false) {
+    renderPrologueSummary(outcome, firstBonus = 0) {
       this.view = 'summary';
       if (CZ.audio) CZ.audio.playBgm('camp');
+      const won = Boolean(outcome.victory);
 
       this.screenEl.innerHTML = `
         <div class="cz-shell">
           <div class="cz-scroll-body" style="display:flex;align-items:center;justify-content:center">
-            <div class="cz-panel-box" style="max-width:580px;width:100%;text-align:center">
-              <div class="cz-telemetry">${victory ? '// OPERATION ACCOMPLISHED' : '// CONVOY SIGNAL LOST'}</div>
-              <h1 style="font-size:34px;margin:10px 0;color:${victory ? 'var(--cyan)' : 'var(--crimson)'}">
-                ${victory ? (isSkirmish ? '战术演习达成' : '零号主栈桥贯通！') : '远征行动受阻'}
+            <div class="cz-panel-box" style="max-width:620px;width:100%;text-align:center">
+              <div class="cz-telemetry">${won ? '序章行动完成 · 引桥匝道已肃清' : '序章行动受挫'}</div>
+              <h1 style="font-size:32px;margin:10px 0;color:${won ? 'var(--cyan)' : 'var(--crimson)'}">
+                ${won ? '外侧引桥已打通！' : '指挥车被迫后撤'}
               </h1>
-              <p style="color:#b8cbe0;font-size:14px">${esc(outcome.reason)}</p>
+
+              <div class="cz-story-box" style="margin:14px 0">
+                ${esc(won ? CZ.STORY_BEATS.prologueClear : CZ.STORY_BEATS.defeat)}
+              </div>
+
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;text-align:left">
+                <div class="cz-badge" style="padding:10px">耗时: ${Math.round(outcome.elapsed)} 秒</div>
+                <div class="cz-badge" style="padding:10px">部署卡牌: ${outcome.stats.cardsPlayed} 次</div>
+                <div class="cz-badge" style="padding:10px">拔除前哨: ${outcome.stats.outpostsDestroyed} 座</div>
+                <div class="cz-badge" style="padding:10px;color:var(--cyan)">黑匣子数据: +${firstBonus}</div>
+              </div>
+
+              <div style="display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap">
+                ${
+                  won
+                    ? `<button class="cz-btn primary" id="pro-go-briefing">🚀 立即编成远征车队（进入第一幕）</button>
+                       <button class="cz-btn" id="pro-go-menu">返回主界面</button>`
+                    : `<button class="cz-btn primary" id="pro-retry">↻ 重新尝试序章</button>
+                       <button class="cz-btn" id="pro-go-menu">返回主界面</button>`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const goBrief = document.getElementById('pro-go-briefing');
+      if (goBrief) goBrief.onclick = () => this.renderBriefing();
+      const retryBtn = document.getElementById('pro-retry');
+      if (retryBtn) retryBtn.onclick = () => this.startPrologueBattle();
+      document.getElementById('pro-go-menu').onclick = () => this.renderMenu();
+    }
+
+    renderRunSummary(victory, outcome, earnedBlackbox, isSkirmish = false) {
+      this.view = 'summary';
+      if (CZ.audio) CZ.audio.playBgm('camp');
+
+      const hasTruth = CZ.Storage && CZ.Storage.hasBlackbox && CZ.Storage.hasBlackbox('bb_zero_truth');
+      let storyParagraph = '';
+      let truthHeading = '';
+      if (!isSkirmish) {
+        if (victory && hasTruth) {
+          truthHeading = '🔓 零号底层黑匣子录音 · 已解密';
+          storyParagraph = CZ.STORY_BEATS.victoryTruth;
+        } else if (victory) {
+          truthHeading = '🚛 第 7 抢险车队 · 终局记录';
+          storyParagraph = CZ.STORY_BEATS.victoryStandard;
+        } else {
+          truthHeading = '📻 车队撤离电报';
+          storyParagraph = CZ.STORY_BEATS.defeat;
+        }
+      }
+
+      this.screenEl.innerHTML = `
+        <div class="cz-shell">
+          <div class="cz-scroll-body" style="display:flex;align-items:center;justify-content:center">
+            <div class="cz-panel-box" style="max-width:620px;width:100%;text-align:center">
+              <div class="cz-telemetry">${victory ? '抢险任务达成' : '车队信号中断'}</div>
+              <h1 style="font-size:34px;margin:10px 0;color:${victory ? 'var(--cyan)' : 'var(--crimson)'}">
+                ${victory ? (isSkirmish ? '战术演习通过' : '零号主栈桥已停机贯通！') : '本轮抢险被迫撤回'}
+              </h1>
+              <p style="color:#b8cbe0;font-size:14px;margin:6px 0">${esc(outcome.reason)}</p>
+
+              ${
+                storyParagraph
+                  ? `<div class="cz-story-box" style="margin:14px 0">
+                       <div style="font-weight:800;color:var(--amber);margin-bottom:4px">${esc(truthHeading)}</div>
+                       <div>${esc(storyParagraph)}</div>
+                     </div>`
+                  : ''
+              }
 
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0;text-align:left">
-                <div class="cz-badge" style="padding:10px">耗时: ${Math.round(outcome.elapsed)} 秒</div>
+                <div class="cz-badge" style="padding:10px">行动耗时: ${Math.round(outcome.elapsed)} 秒</div>
                 <div class="cz-badge" style="padding:10px">打出卡牌: ${outcome.stats.cardsPlayed} 次</div>
-                <div class="cz-badge" style="padding:10px">前哨击破: ${outcome.stats.outpostsDestroyed} 座</div>
+                <div class="cz-badge" style="padding:10px">拔除前哨: ${outcome.stats.outpostsDestroyed} 座</div>
                 <div class="cz-badge" style="padding:10px;color:var(--cyan)">黑匣子数据: +${earnedBlackbox}</div>
               </div>
 
               <div style="display:flex;gap:12px;justify-content:center;margin-top:18px">
-                <button class="cz-btn primary" id="sum-menu">返回主终端</button>
-                <button class="cz-btn" id="sum-bb">前往黑匣子解密树</button>
+                <button class="cz-btn primary" id="sum-menu">${isSkirmish ? '返回自由演习台' : '返回主界面'}</button>
+                <button class="cz-btn" id="sum-bb">前往黑匣子整备树</button>
               </div>
             </div>
           </div>
@@ -1441,7 +1770,7 @@
     }
 
     // =========================================================================
-    // 7. SKIRMISH CUSTOM DECK BUILDER, BLACKBOX TREE, CODEX, ACHIEVEMENTS, SETTINGS
+    // 7. SKIRMISH, BLACKBOX TREE, CODEX, ACHIEVEMENTS, SETTINGS
     // =========================================================================
     renderSkirmish() {
       this.destroyBattle();
@@ -1453,24 +1782,24 @@
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <button class="cz-btn sm" id="sk-back">← 返回终端</button>
-              <h2>⚔ 战术演习台 // CUSTOM DECK & SKIRMISH</h2>
+              <button class="cz-btn sm" id="sk-back">← 返回主界面</button>
+              <h2>⚔ 自由演习台</h2>
             </div>
-            <span class="cz-badge">演习牌组: ${save.customDeck.length} / 12 张（最少 8 张）</span>
+            <span class="cz-badge">当前演习牌组: ${save.customDeck.length} / 12 张（最少 8 张）</span>
           </div>
 
           <div class="cz-scroll-body" style="max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px">
             <div class="cz-panel-box">
-              <div class="cz-telemetry" style="margin-bottom:10px">选择演习关卡立即开战（检验你的紧凑轮转卡组与视线拉扯）</div>
+              <div class="cz-telemetry" style="margin-bottom:10px">选择演习关卡直接出战（自由验证卡组配合与诱饵牵引）</div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
                 ${CZ.LEVELS.map(
                   (lv) => `
                   <div class="cz-panel-box" style="background:#111926;display:flex;flex-direction:column;justify-content:space-between;gap:10px">
                     <div>
                       <div style="font-weight:800;color:var(--cyan)">${esc(lv.name)}</div>
-                      <div style="font-size:12px;color:var(--text-muted);margin-top:4px">地图: ${esc(CZ.MAPS[lv.mapId]?.name)} ${lv.boss ? `· 含 Boss【${esc(CZ.CARDS[lv.boss.cardId]?.name)}】` : ''}</div>
+                      <div style="font-size:12px;color:var(--text-muted);margin-top:4px">战场: ${esc(CZ.MAPS[lv.mapId]?.name)} ${lv.boss ? `· 含强敌【${esc(CZ.CARDS[lv.boss.cardId]?.name)}】` : ''}</div>
                     </div>
-                    <button class="cz-btn sm primary" data-start-lv="${lv.id}" ${save.customDeck.length < 8 ? 'disabled' : ''}>▶ 出击演习</button>
+                    <button class="cz-btn sm primary" data-start-lv="${lv.id}" ${save.customDeck.length < 8 ? 'disabled' : ''}>▶ 开始演习</button>
                   </div>
                 `
                 ).join('')}
@@ -1478,14 +1807,14 @@
             </div>
 
             <div class="cz-panel-box">
-              <div class="cz-telemetry" style="margin-bottom:10px">当前演习牌组（点击移除 · 保持 8~12 张）</div>
+              <div class="cz-telemetry" style="margin-bottom:10px">当前演习牌组（点击卡牌可移除 · 保持 8~12 张）</div>
               <div style="display:flex;flex-wrap:wrap;gap:10px">
                 ${save.customDeck.map((cid, idx) => renderCardHtml(cid, { dataAttrs: `data-rem-idx="${idx}"` })).join('')}
               </div>
             </div>
 
             <div class="cz-panel-box">
-              <div class="cz-telemetry" style="margin-bottom:10px">全 38 张精选战术卡池 + 4 位主角英雄卡（点击加入演习牌组）</div>
+              <div class="cz-telemetry" style="margin-bottom:10px">全 38 张战术卡池 + 4 位领队指挥官卡（点击加入演习牌组）</div>
               <div style="display:flex;flex-wrap:wrap;gap:10px">
                 ${['champ_aegis', 'champ_chalk', 'champ_helios', 'champ_veil', ...CZ.COLLECTIBLE_IDS]
                   .map((cid) => renderCardHtml(cid, { dataAttrs: `data-add-cid="${cid}"` }))
@@ -1500,7 +1829,7 @@
       document.querySelectorAll('[data-rem-idx]').forEach((el) => {
         el.onclick = () => {
           if (save.customDeck.length <= 8) {
-            CZ.notifyToast('演习牌组最少保留 8 张');
+            CZ.notifyToast('演习牌组最少需保留 8 张');
             return;
           }
           save.customDeck.splice(Number(el.getAttribute('data-rem-idx')), 1);
@@ -1511,7 +1840,7 @@
       document.querySelectorAll('[data-add-cid]').forEach((el) => {
         el.onclick = () => {
           if (save.customDeck.length >= 12) {
-            CZ.notifyToast('紧凑轮转牌组上限为 12 张');
+            CZ.notifyToast('轮转牌组上限为 12 张');
             return;
           }
           const cid = el.getAttribute('data-add-cid');
@@ -1544,8 +1873,8 @@
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <button class="cz-btn sm" id="bb-back">← 返回终端</button>
-              <h2>🔓 黑匣子局外解密树 // BLACKBOX META-PROGRESSION</h2>
+              <button class="cz-btn sm" id="bb-back">← 返回主界面</button>
+              <h2>🔓 黑匣子整备授权</h2>
             </div>
             <span class="cz-badge" style="color:var(--cyan);font-size:14px">可用黑匣子数据: ${save.meta.blackbox}</span>
           </div>
@@ -1557,11 +1886,11 @@
                   <div class="cz-panel-box" style="border-left:4px solid ${unlocked ? 'var(--mint)' : 'var(--cyan)'}">
                     <div style="display:flex;justify-content:space-between">
                       <strong style="font-size:15px">${esc(node.name)}</strong>
-                      <span class="cz-badge" style="color:${unlocked ? 'var(--mint)' : 'var(--amber)'}">${unlocked ? '已解密' : `${node.cost} 数据`}</span>
+                      <span class="cz-badge" style="color:${unlocked ? 'var(--mint)' : 'var(--amber)'}">${unlocked ? '已解锁' : `${node.cost} 数据`}</span>
                     </div>
                     <p style="font-size:12.5px;color:#b8cbe0;margin:10px 0 14px">${esc(node.desc)}</p>
                     <button class="cz-btn sm ${unlocked ? '' : 'primary'}" data-unlock-bb="${node.id}" ${unlocked || save.meta.blackbox < node.cost ? 'disabled' : ''}>
-                      ${unlocked ? '✓ 永久生效中' : '解密激活'}
+                      ${unlocked ? '✓ 已永久生效' : '解锁授权'}
                     </button>
                   </div>
                 `;
@@ -1595,8 +1924,8 @@
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <button class="cz-btn sm" id="cx-back">← 返回终端</button>
-              <h2>📘 零号栈桥档案库 // CODEX (42 卡牌 + 12 芯片 + 10 模组)</h2>
+              <button class="cz-btn sm" id="cx-back">← 返回主界面</button>
+              <h2>📘 零号栈桥图鉴（42 张卡牌 · 12 种芯片 · 10 件车载模组）</h2>
             </div>
             <div style="display:flex;gap:6px">
               ${[
@@ -1619,7 +1948,7 @@
               ${allCards.map((c) => renderCardHtml(c.id)).join('')}
             </div>
             <div class="cz-panel-box">
-              <div class="cz-telemetry" style="margin-bottom:10px">双槽战术芯片一览 (${CZ.CHIPS.length} 种质变改装)</div>
+              <div class="cz-telemetry" style="margin-bottom:10px">双槽战术芯片图鉴 (${CZ.CHIPS.length} 种)</div>
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">
                 ${CZ.CHIPS.map(
                   (ch) => `
@@ -1650,8 +1979,8 @@
         <div class="cz-shell">
           <div class="cz-header">
             <div class="cz-header-title">
-              <button class="cz-btn sm" id="ach-back">← 返回终端</button>
-              <h2>🏆 Steam 成就记录 (${unlocked.size} / ${CZ.ACHIEVEMENTS.length})</h2>
+              <button class="cz-btn sm" id="ach-back">← 返回主界面</button>
+              <h2>🏆 行动成就记录 (${unlocked.size} / ${CZ.ACHIEVEMENTS.length})</h2>
             </div>
           </div>
           <div class="cz-scroll-body" style="max-width:1040px;margin:0 auto">
@@ -1681,20 +2010,20 @@
         <div class="cz-modal-backdrop" id="modal-bg">
           <div class="cz-modal-card" onclick="event.stopPropagation()">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-              <h3 style="margin:0">⚙ 终端设置与多槽位云存档</h3>
+              <h3 style="margin:0">⚙ 游戏设置与多槽位存档</h3>
               <button class="cz-btn sm" id="set-close">关闭</button>
             </div>
 
             <div style="display:flex;flex-direction:column;gap:12px;font-size:13px">
               <div>
-                <div class="cz-telemetry" style="margin-bottom:6px">存档槽位切换（自动同步 Steam Cloud 钩子）</div>
+                <div class="cz-telemetry" style="margin-bottom:6px">存档槽位切换</div>
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
                   ${[0, 1, 2]
                     .map((idx) => {
                       const info = CZ.Storage.peekSlotSummary(idx);
                       return `
                         <button class="cz-btn sm ${idx === activeSlot ? 'primary' : ''}" data-slot="${idx}">
-                          槽位 0${idx + 1} · ${info.empty ? '空' : `胜${info.runsWon}局`}
+                          槽位 0${idx + 1} · ${info.empty ? '空' : `通关 ${info.runsWon} 次`}
                         </button>
                       `;
                     })
@@ -1703,40 +2032,40 @@
               </div>
 
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>主音量 (${Math.round(s.masterVolume * 100)}%)</span>
+                <span>总音量 (${Math.round(s.masterVolume * 100)}%)</span>
                 <input type="range" id="set-master" min="0" max="1" step="0.05" value="${s.masterVolume}">
               </label>
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>BGM 音乐音量 (${Math.round(s.bgmVolume * 100)}%)</span>
+                <span>音乐音量 (${Math.round(s.bgmVolume * 100)}%)</span>
                 <input type="range" id="set-bgm" min="0" max="1" step="0.05" value="${s.bgmVolume}">
               </label>
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>实战音效音量 (${Math.round(s.sfxVolume * 100)}%)</span>
+                <span>音效音量 (${Math.round(s.sfxVolume * 100)}%)</span>
                 <input type="range" id="set-sfx" min="0" max="1" step="0.05" value="${s.sfxVolume}">
               </label>
 
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>拖拽瞄准子弹时间模式</span>
+                <span>选牌瞄准时的战场减速</span>
                 <select id="set-slowmo" style="background:#131d2b;color:#fff;padding:5px;border:1px solid var(--cyan)">
-                  <option value="slow" ${s.slowMoMode === 'slow' ? 'selected' : ''}>0.2× 战术慢动作（推荐）</option>
-                  <option value="pause" ${s.slowMoMode === 'pause' ? 'selected' : ''}>0.0× 瞄准全暂停</option>
-                  <option value="off" ${s.slowMoMode === 'off' ? 'selected' : ''}>1.0× 实时不减速</option>
+                  <option value="slow" ${s.slowMoMode === 'slow' ? 'selected' : ''}>0.2× 战术缓速（推荐）</option>
+                  <option value="pause" ${s.slowMoMode === 'pause' ? 'selected' : ''}>0.0× 瞄准时全暂停</option>
+                  <option value="off" ${s.slowMoMode === 'off' ? 'selected' : ''}>1.0× 原速不减速</option>
                 </select>
               </label>
 
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>破塔与爆炸屏幕微震动</span>
+                <span>破哨与爆炸画面微震动</span>
                 <input type="checkbox" id="set-shake" ${s.screenShake ? 'checked' : ''}>
               </label>
 
               <label style="display:flex;justify-content:space-between;align-items:center">
-                <span>开发者/自由测试：全解锁危机等级与黑匣子特权</span>
+                <span>自由测试开关：解锁全部危机等级与黑匣子权限</span>
                 <input type="checkbox" id="set-sandbox" ${s.unlockAllSandbox ? 'checked' : ''}>
               </label>
 
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-                <button class="cz-btn sm" id="set-export">📋 复制导出存档码</button>
-                <button class="cz-btn sm" id="set-import">📥 粘贴导入存档码</button>
+                <button class="cz-btn sm" id="set-export">📋 复制存档备份码</button>
+                <button class="cz-btn sm" id="set-import">📥 导入存档备份码</button>
                 <button class="cz-btn sm danger" id="set-reset">重置当前槽位</button>
               </div>
             </div>
@@ -1744,7 +2073,10 @@
         </div>
       `;
 
-      const close = () => { this.modalEl.innerHTML = ''; this.renderMenu(); };
+      const close = () => {
+        this.modalEl.innerHTML = '';
+        this.renderMenu();
+      };
       document.getElementById('modal-bg').onclick = close;
       document.getElementById('set-close').onclick = close;
 
@@ -1788,7 +2120,7 @@
         if (!code) return;
         try {
           CZ.Storage.importSave(code);
-          CZ.notifyToast('存档导入成功！');
+          CZ.notifyToast('存档导入成功');
           this.openSettingsModal();
         } catch (err) {
           CZ.notifyToast('存档码无效', err.message);
