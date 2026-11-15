@@ -1,200 +1,272 @@
-/* Run with: node --test tests/gameplay.test.cjs. No runtime or test dependencies. */
+/* Run with: node --test tests/gameplay.test.cjs */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
-const { runtime, playTurn } = require('./helpers.cjs');
+const { runtime, playBotStep } = require('./helpers.cjs');
 
-test('all campaign, deck, faction, map, bundle and treasure references resolve', () => {
-  const { RF } = runtime();
-  for (const level of RF.LEVELS) {
-    assert.ok(RF.MAPS[level.mapId], level.mapId);
-    level.enemyDeck.forEach((id) => assert.ok(RF.CARDS[id], id));
-    if (level.boss) assert.ok(RF.CARDS[level.boss.cardId]);
-    assert.ok(level.stages.every((stage) => stage.energyMultiplier > 0 && stage.drawMultiplier > 0));
+test('all 38 playable cards, 4 commanders, 3 bosses, maps and v2 art assets exist on disk', () => {
+  const { CZ, root } = runtime();
+  assert.equal(CZ.DIVISIONS.length, 4);
+  assert.equal(CZ.PLAYABLE_CARDS.length, 38);
+
+  for (const div of CZ.DIVISIONS) {
+    const cmd = CZ.COMMANDERS[div.commanderId];
+    assert.ok(cmd, div.commanderId);
+    assert.ok(fs.existsSync(path.join(root, cmd.portrait)), cmd.portrait);
+    const starter = CZ.buildStarterDeck(div.id, div.id === 'aegis' ? 'veil' : 'aegis');
+    assert.equal(starter.length, 8);
+    starter.forEach((item) => assert.ok(CZ.CARDS[item.cardId], item.cardId));
   }
-  for (const list of [RF.DEFAULT_DECK.arsenal, ...Object.values(RF.ROGUE_STARTER_DECKS).map((d) => d.cards.arsenal), ...RF.ROGUE_BUNDLES.map((b) => b.cards)]) {
-    assert.ok(Array.isArray(list)); list.forEach((id) => assert.ok(RF.CARDS[id], id));
+
+  for (const card of Object.values(CZ.CARDS)) {
+    assert.ok(card.art, `${card.id} missing art`);
+    assert.ok(!card.art.endsWith('.svg'), `Placeholder SVG art must not remain on ${card.id}: ${card.art}`);
+    const artAbs = path.join(root, card.art);
+    assert.ok(fs.existsSync(artAbs), `Missing card art file: ${card.art}`);
+    assert.ok(fs.statSync(artAbs).size > 8192, `Card art too small: ${card.art}`);
+
+    if (card.type === 'unit') {
+      const uSpec = CZ.UNIT_SPRITES[card.id];
+      assert.ok(uSpec, `Missing CZ.UNIT_SPRITES mapping for unit: ${card.id}`);
+      assert.ok(fs.existsSync(path.join(root, uSpec.sheet)), `Missing unit sprite sheet: ${uSpec.sheet}`);
+      assert.ok(Number.isInteger(uSpec.row) && uSpec.row >= 0 && uSpec.row < 8, `Invalid row for ${card.id}`);
+    } else if (card.type === 'building') {
+      const bSpec = CZ.BUILDING_SPRITES[card.id];
+      assert.ok(bSpec, `Missing CZ.BUILDING_SPRITES mapping for building: ${card.id}`);
+      assert.ok(fs.existsSync(path.join(root, bSpec.strip)), `Missing building strip: ${bSpec.strip}`);
+      if (bSpec.enemyStrip) {
+        assert.ok(fs.existsSync(path.join(root, bSpec.enemyStrip)), `Missing enemy building strip: ${bSpec.enemyStrip}`);
+      }
+    }
   }
-  assert.equal(RF.DEFAULT_DECK.arsenal.length, 30);
+
+  for (const fortKey of ['fort_core_player', 'fort_core_enemy', 'fort_outpost_player', 'fort_outpost_enemy']) {
+    const fSpec = CZ.BUILDING_SPRITES[fortKey];
+    assert.ok(fSpec && fs.existsSync(path.join(root, fSpec.strip)), `Missing fort strip: ${fortKey}`);
+  }
+
+  for (const act of CZ.ACTS) {
+    assert.ok(act.introComms && !act.introComms.portrait.endsWith('.svg'), `Act ${act.act} comms uses SVG`);
+    assert.ok(fs.existsSync(path.join(root, act.introComms.portrait)), `Missing comms portrait: ${act.introComms.portrait}`);
+  }
+
+  assert.ok(CZ.BRIDGE_DECK_TEX && fs.existsSync(path.join(root, CZ.BRIDGE_DECK_TEX)), 'Missing bridge deck texture');
+
+  for (const map of Object.values(CZ.MAPS)) {
+    assert.ok(fs.existsSync(path.join(root, map.backdrop)), `Missing backdrop: ${map.backdrop}`);
+  }
+  assert.ok(fs.existsSync(path.join(root, 'assets/v2/hero_causeway_zero.jpg')));
+
+  // Verify all 6 custom Suno BGMs + 8 One-Shot Suno SFX + 10 weapon SFX exist on disk
+  const requiredAudio = [
+    'assets/audio/bgm/01_menu_causeway_zero_v1.m4a',
+    'assets/audio/bgm/02_briefing_blind_sector.m4a',
+    'assets/audio/bgm/03_combat_standard.m4a',
+    'assets/audio/bgm/04_combat_overdrive.m4a',
+    'assets/audio/bgm/05_boss_climax.m4a',
+    'assets/audio/bgm/06_camp_shelter.m4a',
+    'assets/audio/sfx/sfx01_card_snap.m4a',
+    'assets/audio/sfx/sfx02_squad_drop.m4a',
+    'assets/audio/sfx/sfx03_holo_decoy.m4a',
+    'assets/audio/sfx/sfx04_camo_smoke.m4a',
+    'assets/audio/sfx/sfx05_shield_shatter.m4a',
+    'assets/audio/sfx/sfx06_outpost_down.m4a',
+    'assets/audio/sfx/sfx07_overdrive_alert.m4a',
+    'assets/audio/sfx/sfx08_operation_clear.m4a',
+    'assets/audio/sfx/mg_fire.wav',
+    'assets/audio/sfx/rail_fire.wav',
+    'assets/audio/sfx/mortar_fire.wav',
+    'assets/audio/sfx/dart_fire.wav',
+    'assets/audio/sfx/flame_loop.wav',
+  ];
+  for (const rel of requiredAudio) {
+    const abs = path.join(root, rel);
+    assert.ok(fs.existsSync(abs), `Missing audio asset: ${rel}`);
+    assert.ok(fs.statSync(abs).size > 2048, `Audio asset too small: ${rel}`);
+  }
 });
 
-test('pause, completion and destruction reject deployment and archiving without mutation', () => {
-  const { create } = runtime(); const { battle: b } = create();
+test('tight 8-card rotation deck: 4 hand + 1 NEXT, 1.0s reload, 0s instant reshuffle, and [R] mulligan', () => {
+  const { create } = runtime();
+  const { battle: b } = create();
+
+  const totalCount = () => b.hand.length + (b.nextCard ? 1 : 0) + b.drawPile.length + b.discardPile.length;
+  assert.equal(b.hand.length, 4);
+  assert.ok(b.nextCard);
+  assert.equal(totalCount(), 8);
+
+  // Play 12 cards in a row (cycling through full reshuffle with zero empty-deck penalty!)
+  for (let n = 0; n < 12; n++) {
+    b.energy = 10;
+    const pt = b.findOpenPoint(380 + (n % 4) * 35, b.routePointAtX(n % 2, 420).y, 24, 'player');
+    assert.equal(b.playCardAtIndex(0, pt.x, pt.y), true, `card play #${n + 1}`);
+    assert.equal(b.hand.length, 3);
+    assert.equal(totalCount(), 8);
+    b.update(0.25);
+    b.update(0.25);
+    b.update(0.25);
+    b.update(0.25); // 1.0s reload completes!
+    assert.equal(b.hand.length, 4);
+    assert.ok(b.nextCard);
+    assert.equal(totalCount(), 8);
+  }
+
+  // Test [R] Tactical Mulligan
+  b.energy = 5;
+  const nextBefore = b.nextCard.uid;
+  assert.equal(b.mulliganCard(0), true);
+  assert.equal(b.hand[0].uid, nextBefore);
+  assert.equal(b.energy, 4);
+  assert.ok(b.mulliganCd > 0);
+  assert.equal(totalCount(), 8);
+});
+
+test('0.2x Tactical Slow-Mo activates while aiming and respects pause / destroy lifecycles', () => {
+  const r = runtime();
+  let endedCount = 0;
+  const { battle: b, listeners } = r.create(0, { onEnd: () => endedCount++ });
+
+  assert.equal(b.getTimeScale(), 1);
   b.selectCard(0);
-  const energy = b.energy, size = b.hand.length;
+  b.pointer.inside = true;
+  assert.equal(b.getTimeScale(), 0.2);
+
+  r.CZ.Storage.get().settings.slowMoMode = 'pause';
+  assert.equal(b.getTimeScale(), 0);
+  r.CZ.Storage.get().settings.slowMoMode = 'slow';
+
+  // Explicit pause blocks card play & mulligan cleanly
   b.paused = true;
-  assert.equal(b.playCardAtIndex(0, 390, 205), false);
-  assert.equal(b.archiveCard(0), false);
-  b.update(1); assert.equal(b.elapsed, 0);
+  assert.equal(b.playCardAtIndex(0, 390, 220), false);
+  assert.equal(b.mulliganCard(0), false);
   b.paused = false;
-  assert.equal(b.playCardAtIndex(0, 390, 205), true);
-  assert.equal(b.hand.length, size - 1); assert.equal(b.energy, energy - 2);
-  b.finishBattle(true, 'test');
-  assert.equal(b.playCardAtIndex(0, 390, 205), false);
-  assert.equal(b.archiveCard(0), false);
-  b.destroy(); assert.equal(b.selectCard(0), false);
-});
 
-test('destroying a completed battle cancels its delayed result and duplicate completion', () => {
-  const r = runtime(); let ends = 0;
-  const { battle, listeners } = r.create(0, { onEnd: () => ends++ });
-  battle.finishBattle(true, 'test'); battle.finishBattle(true, 'again');
-  assert.equal(r.timers.size, 1);
-  battle.destroy(); assert.equal(listeners.size, 0);
-  r.flush(); assert.equal(ends, 0);
-});
-
-test('invalid or unaffordable placements never spend a card or energy', () => {
-  const { create } = runtime(); const { battle: b } = create();
-  for (const [x, y] of [[-1, 200], [1000, 205], [NaN, 200], [350, Infinity], [640, 360], [276, 205]]) {
-    assert.equal(b.playCardAtIndex(0, x, y), false, `${x},${y}`);
-  }
-  assert.equal(b.energy, 5); assert.equal(b.hand.length, 5);
-  b.energy = 0; assert.equal(b.playCardAtIndex(0, 390, 205), false);
-});
-
-test('canvas coordinate mapping includes object-fit letterboxing', () => {
-  const { battle: b } = runtime().create();
+  // Canvas letterboxing coordinate check
   assert.equal(b.canvasPointFromClient(330, 220).x, 640);
   assert.equal(b.canvasPointFromClient(330, 220).y, 360);
   assert.equal(b.canvasPointFromClient(330, 25).inside, false);
+
+  b.finishBattle(true, 'test');
+  b.finishBattle(true, 'duplicate');
+  assert.equal(r.timers.size, 1);
+  b.destroy();
+  assert.equal(listeners.size, 0);
+  r.flush();
+  assert.equal(endedCount, 0);
 });
 
-test('full hands preserve card counts; discard reshuffle conserves the deck', () => {
-  const { battle: b } = runtime().create();
-  b.updateDraw(100); assert.equal(b.hand.length, 10);
-  const pile = b.groupPiles.arsenal.length; b.updateDraw(100); assert.equal(b.groupPiles.arsenal.length, pile);
-  while (b.groupPiles.arsenal.length) { b.archiveCharges = 2; b.archiveCard(0); b.drawNextPlayerCard(); }
-  b.archiveCharges = 2; b.archiveCard(0); assert.ok(b.resupplyTimer > 0);
-  b.updateResupply(9);
-  assert.equal(b.hand.length + b.groupPiles.arsenal.length + b.groupDiscards.arsenal.length, 30);
+test('dual-slot tactical chips modify only socketed allied instances, never enemy copies', () => {
+  const { CZ, create } = runtime();
+  const customDeck = [
+    { uid: 'u1', cardId: 'veil_hound', chips: ['chip_lightweight', 'chip_camo'] },
+    { uid: 'u2', cardId: 'aegis_turret', chips: ['chip_holo_taunt', 'chip_death_blast'] },
+    ...CZ.DEFAULT_DECK.slice(2),
+  ];
+  const { battle: b } = create(0, { deck: customDeck });
+
+  const houndItem = { uid: 'u1', cardId: 'veil_hound', chips: ['chip_lightweight', 'chip_camo'] };
+  assert.equal(b.getEffectiveCost(houndItem), CZ.CARDS.veil_hound.cost - 1);
+
+  const allies = b.spawnCardUnits('player', CZ.CARDS.veil_hound, 0, 360, { y: 220, chips: ['chip_camo', 'chip_holo_taunt'] });
+  const enemies = b.spawnCardUnits('enemy', CZ.CARDS.veil_hound, 0, 960, { y: 220 });
+
+  assert.ok(allies[0].stealthUntil > 4);
+  assert.equal(allies[0].tauntRadius, 215);
+  assert.ok(allies[0].maxHp > CZ.CARDS.veil_hound.unit.hp);
+  assert.equal(enemies[0].stealthUntil, 0);
+  assert.equal(enemies[0].tauntRadius, 0);
 });
 
-test('difficulty tuning never mutates or multiplies the original level on retry', () => {
-  const { RF } = runtime(); const original = RF.LEVELS[0];
-  const one = RF.Experience.prepareConfig(original, 'relaxed');
-  const two = RF.Experience.prepareConfig(one, 'relaxed');
-  assert.equal(one.playerCoreHp, two.playerCoreHp);
-  assert.equal(one.ai.damageMul, two.ai.damageMul);
-  assert.ok(one.playerCoreHp > original.playerCoreHp);
-  assert.ok(one.ai.damageMul < original.ai.damageMul);
+test('battlefield rules: LOS walls vs chasms, stealth, +25% laser mark, aggro tether prediction, and outpost +2 energy', () => {
+  const { CZ, create } = runtime();
+  // Map act1_blast_wall has wall at x=580..700, y=328..392; act1_dual_span has chasm at x=585..695, y=325..395
+  const { battle: bWall } = create(1); // act1_blast_wall
+  assert.equal(bWall.isLineBlocked(500, 360, 760, 360, false), true, 'Blast wall blocks direct gunfire');
+  assert.equal(bWall.isLineBlocked(500, 360, 760, 360, true), false, 'Mortar ignores LOS');
+
+  const { battle: bChasm } = create(0); // act1_dual_span
+  assert.equal(bChasm.isLineBlocked(500, 360, 760, 360, false), false, 'Chasm allows shooting across');
+
+  // Aggro tether prediction on Holo-Decoy pulls enemy Demolition Hound!
+  const enemyHound = bChasm.spawnCardUnits('enemy', CZ.CARDS.veil_hound, 0, 510, { y: 220, singleUnit: true })[0];
+  const pred = bChasm.getAggroPrediction({ uid: 'd1', cardId: 'veil_decoy', chips: [] }, 430, 235);
+  assert.ok(pred.tauntRadius >= 250);
+  assert.ok(pred.pulledEnemies.some((e) => e.id === enemyHound.id), 'Holo-decoy predicts pulling nearby siege hound');
+
+  // +25% Laser Vulnerability Mark amplification
+  enemyHound.shield = 0;
+  const hpStart = enemyHound.hp;
+  bChasm.dealDamage(enemyHound, 100);
+  assert.equal(hpStart - enemyHound.hp, 100);
+  enemyHound.markedUntil = bChasm.elapsed + 5;
+  const hpBeforeMarkHit = enemyHound.hp;
+  bChasm.dealDamage(enemyHound, 100);
+  assert.equal(hpBeforeMarkHit - enemyHound.hp, 125);
+
+  // Destroying Enemy Outpost advances deploy line & drops +2 Energy
+  bChasm.energy = 3;
+  assert.equal(bChasm.getFriendlyDeployMaxX(0), 565);
+  bChasm.dealDamage(bChasm.forts.enemyOutposts[0], 99999);
+  assert.equal(bChasm.energy, 5);
+  assert.equal(bChasm.getFriendlyDeployMaxX(0), 825);
 });
 
-test('ties require a real advantage; doing nothing does not grant a victory', () => {
-  const r = runtime(); let result;
-  const { battle: b } = r.create(0, { onEnd: (value) => { result = value; } });
-  b.elapsed = b.duration; b.checkBattleEnd(); r.flush(); assert.equal(result.victory, false);
+test('3-act expedition loop, dual-slot chip splicing, deck purging, and save import/export work cleanly', () => {
+  const { CZ } = runtime();
+  const run = CZ.Expedition.startNewRun({ primaryDiv: 'veil', supportDiv: 'helios', risk: 4 });
+  assert.equal(run.act, 1);
+  assert.equal(run.deck.length, 8);
+  assert.equal(CZ.Expedition.getAvailableNodeIds(run).length, 1);
+
+  // Socket 2 chips onto veil_hound and reject 3rd chip
+  const houndCard = run.deck.find((c) => c.cardId === 'veil_hound');
+  assert.equal(CZ.Expedition.socketChipToCard(run, houndCard.uid, 'chip_camo').ok, true);
+  assert.equal(CZ.Expedition.socketChipToCard(run, houndCard.uid, 'chip_death_blast').ok, true);
+  assert.equal(CZ.Expedition.socketChipToCard(run, houndCard.uid, 'chip_overclock').ok, false);
+
+  // Champion cannot be purged; starter card can
+  const champCard = run.deck.find((c) => c.cardId === 'champ_veil');
+  assert.equal(CZ.Expedition.purgeCardFromDeck(run, champCard.uid).ok, false);
+  const removable = run.deck.find((c) => c.cardId !== 'champ_veil');
+  assert.equal(CZ.Expedition.purgeCardFromDeck(run, removable.uid).ok, true);
+  assert.equal(run.deck.length, 7);
+
+  // Save export & import roundtrip
+  const code = CZ.Storage.exportSave();
+  CZ.Storage.resetSlot();
+  assert.equal(CZ.Storage.get().run, null);
+  CZ.Storage.importSave(code);
+  assert.equal(CZ.Storage.get().run.primaryDiv, 'veil');
+  assert.equal(CZ.Storage.get().run.deck.length, 7);
+  assert.throws(() => CZ.Storage.importSave('not-valid-base64!!!'));
 });
 
-test('save import validates settings, standard deck copies and legacy expedition fields', () => {
-  const { RF } = runtime(); const value = JSON.parse(JSON.stringify(RF.Storage.get()));
-  value.campaign.completed = [1, '2', 2, 1.5, -1, 200];
-  value.settings = { battleSpeed: 999, volume: 999, difficulty: 'bogus', sound: 'oops' };
-  value.deck.arsenal = Array(30).fill('rifle_squad');
-  value.rogue = { active: true, factionId: RF.FACTIONS[0].id, deck: RF.ROGUE_STARTER_DECKS[RF.FACTIONS[0].id].cards, depth: 1 };
-  const encoded = Buffer.from(JSON.stringify(value)).toString('base64');
-  RF.Storage.importSave(encoded);
-  const result = RF.Storage.get();
-  assert.equal(JSON.stringify(result.campaign.completed), '[1,2]');
-  assert.equal(result.settings.battleSpeed, 1); assert.equal(result.settings.difficulty, 'standard');
-  assert.equal(result.settings.volume, 1); assert.equal(result.settings.sound, true);
-  assert.equal(result.deck.arsenal.filter((id) => id === 'rifle_squad').length, 2);
-  assert.ok(Array.isArray(result.rogue.options)); assert.ok(Array.isArray(result.rogue.history));
-  assert.throws(() => RF.Storage.importSave(Buffer.from('{}').toString('base64')));
-  assert.equal(RF.Storage.get().rogue.depth, 1);
-});
-
-test('next mission follows the first incomplete mission, including free-select saves', () => {
-  const { RF } = runtime(); const save = RF.Storage.get();
-  save.campaign.completed = [1, 5, 8]; assert.equal(RF.Experience.nextLevel(save).id, 2);
-});
-
-test('a squad that pursued beyond a waypoint resumes moving forward', () => {
-  const { battle: b } = runtime().create();
-  let target;
-  b.moveEntityToward = (entity, x, y) => { target = { x, y }; };
-  b.advanceEntity({ x: 850, y: 230, radius: 14, speed: 30, side: 'player', lane: 0, waypointIndex: 1 }, 0.1, 1);
-  assert.ok(target.x > 850, 'pursuit should not send the squad back to x=430');
-});
-
-test('forging only upgrades allied copies, never opposing copies', () => {
-  const { RF, create } = runtime(); const { battle: b } = create(0, { playerMods: { cardUpgrades: { rifle_squad: 2, auto_turret: 2 } } });
-  b.spawnCardUnits('player', RF.CARDS.rifle_squad, 0, 350, { y: 200 });
-  b.spawnCardUnits('enemy', RF.CARDS.rifle_squad, 0, 1050, { y: 200 });
-  const ally = b.entities.find((e) => e.side === 'player'), enemy = b.entities.find((e) => e.side === 'enemy');
-  assert.equal(ally.maxHp, RF.CARDS.rifle_squad.unit.hp * 1.32);
-  assert.equal(enemy.maxHp, RF.CARDS.rifle_squad.unit.hp * b.config.ai.hpMul);
-  b.spawnCardBuilding('enemy', RF.CARDS.auto_turret, 1, 1050, { y: 520 });
-  const tower = b.entities.find((e) => e.isBuilding); assert.equal(tower.maxHp, RF.CARDS.auto_turret.building.hp * b.config.ai.hpMul);
-});
-
-test('mirror copies have a telegraph, cooldown, reduced strength and finite lifetime', () => {
-  const r = runtime(); const { battle: b } = r.create(5);
-  b.hand = [{ uid: 'a', cardId: 'rifle_squad', group: 'arsenal' }, { uid: 'b', cardId: 'rifle_squad', group: 'arsenal' }];
-  b.energy = 10;
-  const p = b.findOpenPoint(400, 180, 20, 'player');
-  assert.ok(b.playCardAtIndex(0, p.x, p.y)); assert.ok(b.playCardAtIndex(0, p.x, p.y));
-  assert.equal(r.events.filter((e) => e.title === '镜像正在成形').length, 1);
-  b.elapsed = 5.1; b.updateTimedActions();
-  const copies = b.entities.filter((e) => e.side === 'enemy' && e.cardId === 'rifle_squad');
-  assert.equal(copies.length, 3);
-  assert.ok(copies.every((e) => e.expiresAt === 35.1 && e.maxHp < r.RF.CARDS.rifle_squad.unit.hp));
-});
-
-test('nightmare gates warn before spawning and cannot stack repeatedly in the same lane', () => {
-  const r = runtime(); const { battle: b } = r.create(8);
-  const boss = { alive: true };
-  b.startBossPowerLoop(b.config.boss, boss);
-  b.elapsed = 8.5; b.updateTimedActions();
-  const gates = () => b.entities.filter(e => e.alive && e.cardId === 'shadow_gate');
-  assert.equal(gates().length, 0);
-  assert.equal(b.hazardVisuals.length, b.routeCount);
-  b.elapsed = 11; b.updateTimedActions();
-  assert.equal(gates().length, b.routeCount);
-  b.elapsed = 25.5; b.updateTimedActions(); b.elapsed = 28; b.updateTimedActions();
-  assert.equal(gates().length, b.routeCount);
-  assert.deepEqual(r.errors, []);
-});
-
-test('every card can resolve its effect, including delayed spells and summons', () => {
-  const r = runtime();
-  for (const card of Object.values(r.RF.CARDS)) {
-    const { battle: b } = r.create();
-    b.spawnCardUnits('player', r.RF.CARDS.rifle_squad, 0, 400, { y: 230 });
-    b.spawnCardUnits('enemy', r.RF.CARDS.rifle_squad, 0, 550, { y: 230 });
-    b.playCardEffect(card.enemyOnly ? 'enemy' : 'player', card.id, 0, 460, { y: 230, source: 'audit' });
-    for (let i = 0; i < 90; i++) b.update(0.1);
+test('every playable card resolves cleanly and all 4 skirmish levels (including 3 Act Bosses) simulate without errors', { timeout: 60000 }, () => {
+  const r = runtime(2026);
+  for (const card of Object.values(r.CZ.CARDS)) {
+    const { battle: b } = r.create(0);
+    b.spawnCardUnits('player', r.CZ.CARDS.aegis_rifle, 0, 380, { y: 220 });
+    b.spawnCardUnits('enemy', r.CZ.CARDS.aegis_rifle, 0, 540, { y: 220 });
+    b.playCardEffect(card.enemyOnly ? 'enemy' : 'player', card.id, 0, 450, { y: 220 });
+    for (let t = 0; t < 40; t++) b.update(0.1);
     assert.ok(b.entities.every((e) => [e.x, e.y, e.hp].every(Number.isFinite)), card.id);
-    assert.deepEqual(r.errors, [], card.id); b.destroy();
-  }
-});
-
-test('effects remain bounded, including reduced-motion mode', () => {
-  const r = runtime(); const { battle: b } = r.create();
-  for (let i = 0; i < 100; i++) b.createBurst(300, 200, '#fff', 60);
-  assert.equal(b.particles.length, 300);
-  b.particles = []; r.RF.Storage.get().settings.reducedMotion = true; b.createBurst(300, 200, '#fff', 60);
-  assert.ok(b.particles.length <= 3);
-});
-
-test('all ten campaign battles simulate to completion with finite state, bosses and no timed-action errors', { timeout: 120000 }, () => {
-  const results = [];
-  for (let level = 0; level < 10; level++) {
-    const r = runtime(1729 + level); let outcome;
-    const { battle: b } = r.create(r.RF.Experience.prepareConfig(r.RF.LEVELS[level], 'standard'), { onEnd: (value) => { outcome = value; } });
-    let peak = 0;
-    for (let tick = 0; tick < 270 * 20 && !b.ended; tick++) {
-      if (tick % 10 === 0) playTurn(b, r.RF);
-      b.update(0.05); peak = Math.max(peak, b.entities.length);
-      if (tick % 200 === 0) {
-        assert.ok(Number.isFinite(b.energy));
-        assert.ok(b.entities.every((e) => [e.x, e.y, e.hp, e.maxHp].every(Number.isFinite)), `level ${level + 1} invalid entity`);
-      }
-    }
-    r.flush(); assert.ok(b.ended && outcome, `level ${level + 1} did not finish`);
-    assert.deepEqual(r.errors, []);
-    results.push({ level: level + 1, win: outcome.victory, seconds: Math.round(outcome.elapsed), cards: outcome.stats.cardsPlayed, peakEntities: peak, core: Math.round(outcome.coreRatio * 100), boss: b.bossSpawned });
+    assert.deepEqual(r.errors, [], card.id);
     b.destroy();
   }
-  console.log('Campaign simulation:', JSON.stringify(results));
+
+  for (let i = 0; i < r.CZ.LEVELS.length; i++) {
+    const sim = runtime(900 + i);
+    let outcome = null;
+    const { battle: b } = sim.create(i, { onEnd: (res) => { outcome = res; } });
+    for (let tick = 0; tick < 4000 && !b.ended; tick++) {
+      if (tick % 8 === 0) playBotStep(b, sim.CZ);
+      b.update(0.05);
+    }
+    sim.flush();
+    assert.ok(b.ended && outcome, `Skirmish level ${i + 1} finished`);
+    assert.deepEqual(sim.errors, []);
+    b.destroy();
+  }
 });

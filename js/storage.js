@@ -1,154 +1,259 @@
 (function () {
   'use strict';
 
-  const RF = window.RF = window.RF || {};
-  const KEY = 'riftfront_pve_demo_save_v14';
+  const CZ = (window.CZ = window.RF = window.CZ || {});
 
-  const cloneDeck = (deck) => {
-    const result = {};
-    (RF.GROUPS || []).forEach((group) => {
-      const list = Array.isArray(deck?.[group.id]) ? deck[group.id] : (Array.isArray(RF.DEFAULT_DECK?.[group.id]) ? RF.DEFAULT_DECK[group.id] : []);
-      result[group.id] = [...list];
-    });
-    return result;
-  };
+  const ACTIVE_SLOT_KEY = 'causeway_zero_v2_active_slot';
+  const SLOT_PREFIX = 'causeway_zero_v2_slot_';
 
-  const fresh = () => ({
-    version: 14,
-    campaign: {
-      completed: [],
-      stars: {},
-      bestTimes: {},
-      seenIntros: [],
-      campaignComplete: false
-    },
-    deck: cloneDeck(RF.DEFAULT_DECK),
-    rogue: null,
-    settings: {
-      sound: true,
-      reducedMotion: false,
-      battleSpeed: 1,
-      difficulty: 'standard',
-      volume: 0.65
-    },
-    stats: {
-      battles: 0,
-      victories: 0,
-      cardsPlayed: 0,
-      unitsDeployed: 0,
-      rogueWins: 0
+  function clamp(val, min, max, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  }
+
+  function defaultSave() {
+    return {
+      version: 2,
+      updatedAt: Date.now(),
+      settings: {
+        lang: 'zh-CN',
+        sound: true,
+        masterVolume: 0.85,
+        bgmVolume: 0.65,
+        sfxVolume: 0.85,
+        battleSpeed: 1,
+        slowMoMode: 'slow', // 'slow' (0.2x) | 'pause' (0.0x) | 'off' (1.0x)
+        screenShake: true,
+        reducedMotion: false,
+        autoReplaceBuilding: true,
+        unlockAllSandbox: false,
+      },
+      meta: {
+        blackbox: 80,
+        unlockedNodes: [],
+        highestRiskCleared: 0,
+        runsPlayed: 0,
+        runsWon: 0,
+        totalTauntPulls: 0,
+        skirmishCleared: [],
+        discoveredCards: [...(CZ.DEFAULT_DECK || [])],
+        achievements: [],
+      },
+      customDeck: [...(CZ.DEFAULT_DECK || [])],
+      run: null,
+    };
+  }
+
+  function sanitizeDeckList(list) {
+    if (!Array.isArray(list)) return [...CZ.DEFAULT_DECK];
+    const counts = {};
+    const out = [];
+    for (const id of list) {
+      if (typeof id !== 'string' || !CZ.CARDS[id] || CZ.CARDS[id].enemyOnly || CZ.CARDS[id].token) continue;
+      const limit = CZ.CARDS[id].rarity === 'champion' || CZ.CARDS[id].rarity === 'flagship' ? 1 : 2;
+      counts[id] = (counts[id] || 0) + 1;
+      if (counts[id] <= limit && out.length < 12) out.push(id);
     }
-  });
+    if (out.length < 8) {
+      for (const fallbackId of CZ.DEFAULT_DECK) {
+        if (out.length >= 8) break;
+        if (!out.includes(fallbackId)) out.push(fallbackId);
+      }
+    }
+    return out;
+  }
 
-  const sanitizeDeck = (deck) => {
-    const result = cloneDeck(RF.DEFAULT_DECK);
-    if (!deck || typeof deck !== 'object') return result;
-    (RF.GROUPS || []).forEach((group) => {
-      const limit = group.id === 'arsenal' ? 30 : 10;
-      const list = Array.isArray(deck[group.id]) ? deck[group.id] : [];
-      const counts = {};
-      const valid = list.filter((id) => {
-        const card = RF.CARDS[id];
-        if (!card || card.enemyOnly || card.treasure) return false;
-        counts[id] = (counts[id] || 0) + 1;
-        return counts[id] <= (card.rarity === 'legendary' ? 1 : 2);
-      }).slice(0, limit);
-      if (valid.length === limit) result[group.id] = valid;
-    });
-    return result;
-  };
+  function sanitizeSave(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('Invalid save payload');
+    const base = defaultSave();
+    const s = raw.settings || {};
+    const validSpeeds = [1, 1.5, 2];
+    const validSlowMo = ['slow', 'pause', 'off'];
+    const validLang = ['zh-CN', 'en-US'];
 
-  const finite = (value, fallback, min = 0, max = 100000000) => Number.isFinite(Number(value))
-    ? Math.min(max, Math.max(min, Number(value))) : fallback;
-  const ids = (value, valid) => Array.isArray(value) ? value.filter((id) => typeof id === 'string' && valid(id)) : [];
-  const sanitizeRogue = (raw) => {
-    if (!raw || typeof raw !== 'object' || !RF.FACTIONS.some((faction) => faction.id === raw.factionId)) return null;
-    const cards = ids(raw.deck?.arsenal, (id) => RF.CARDS[id] && !RF.CARDS[id].enemyOnly).slice(0, 200);
-    if (!cards.length) return null;
-    const run = { ...raw, deck: { arsenal: cards } };
-    run.depth = Math.floor(finite(raw.depth, 0, 0, 7));
-    run.maxDepth = 8;
-    run.active = Boolean(raw.active);
-    run.completed = Boolean(raw.completed);
-    run.relics = [...new Set(ids(raw.relics, (id) => RF.ROGUE_RELICS.some((item) => item.id === id)))];
-    run.treasureCards = [...new Set(ids(raw.treasureCards, (id) => RF.CARDS[id]?.treasure))];
-    run.chosenBundleIds = ids(raw.chosenBundleIds, (id) => RF.ROGUE_BUNDLES.some((item) => item.id === id));
-    run.chosenBundles = run.chosenBundleIds.map((id) => RF.ROGUE_BUNDLES.find((item) => item.id === id).name);
-    run.curses = ids(raw.curses, (id) => ['thin_reserves', 'fragile_shell', 'slow_manifest', 'dulled_edges'].includes(id));
-    run.history = Array.isArray(raw.history) ? raw.history.filter((item) => item && typeof item === 'object').slice(-20) : [];
-    run.campSeen = Array.isArray(raw.campSeen) ? raw.campSeen.filter((depth) => [2, 4, 6].includes(depth)) : [];
-    run.options = Array.isArray(raw.options) ? raw.options.filter((item) => item && typeof item.id === 'string' && RF.ROGUE_BIOMES.some((b) => b.id === item.biomeId) && RF.CARDS[item.bossCardId] && item.bossPower && item.modifier).slice(0, 3) : [];
-    ['shards', 'rewardRerolls', 'eliteWins', 'shopPurchases', 'lastShardReward'].forEach((key) => { run[key] = Math.floor(finite(raw[key], 0)); });
-    run.cardUpgrades = {};
-    Object.entries(raw.cardUpgrades || {}).forEach(([id, rank]) => { if (cards.includes(id)) run.cardUpgrades[id] = Math.floor(finite(rank, 0, 0, 2)); });
-    if (!raw.pendingLoot || raw.pendingLoot.depth !== run.depth || !Array.isArray(raw.pendingLoot.choices)) delete run.pendingLoot;
-    if (!raw.pendingVictory?.result?.victory || typeof raw.pendingVictory?.context?.optionId !== 'string' || !raw.pendingVictory.context.option?.bossPower) delete run.pendingVictory;
-    if (!raw.pendingDefeat || typeof raw.pendingDefeat.optionId !== 'string') delete run.pendingDefeat;
-    if (![2, 4, 6].includes(raw.pendingCamp) || raw.pendingCamp !== run.depth) delete run.pendingCamp;
-    return run;
-  };
+    base.updatedAt = Number(raw.updatedAt) || Date.now();
+    base.settings = {
+      lang: validLang.includes(s.lang) ? s.lang : 'zh-CN',
+      sound: typeof s.sound === 'boolean' ? s.sound : true,
+      masterVolume: clamp(s.masterVolume, 0, 1, 0.85),
+      bgmVolume: clamp(s.bgmVolume, 0, 1, 0.65),
+      sfxVolume: clamp(s.sfxVolume, 0, 1, 0.85),
+      battleSpeed: validSpeeds.includes(Number(s.battleSpeed)) ? Number(s.battleSpeed) : 1,
+      slowMoMode: validSlowMo.includes(s.slowMoMode) ? s.slowMoMode : 'slow',
+      screenShake: typeof s.screenShake === 'boolean' ? s.screenShake : true,
+      reducedMotion: typeof s.reducedMotion === 'boolean' ? s.reducedMotion : false,
+      autoReplaceBuilding: typeof s.autoReplaceBuilding === 'boolean' ? s.autoReplaceBuilding : true,
+      unlockAllSandbox: typeof s.unlockAllSandbox === 'boolean' ? s.unlockAllSandbox : false,
+    };
 
-  const sanitize = (raw) => {
-    const base = fresh();
-    if (!raw || typeof raw !== 'object') return base;
+    const m = raw.meta || {};
+    const validBb = new Set((CZ.BLACKBOX_NODES || []).map((n) => n.id));
+    const validAch = new Set((CZ.ACHIEVEMENTS || []).map((a) => a.id));
 
-    const completed = Array.isArray(raw.campaign?.completed)
-      ? raw.campaign.completed.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= RF.LEVELS.length)
-      : [];
+    base.meta = {
+      blackbox: Math.max(0, Math.floor(clamp(m.blackbox, 0, 999999, 80))),
+      unlockedNodes: Array.isArray(m.unlockedNodes) ? [...new Set(m.unlockedNodes.filter((id) => validBb.has(id)))] : [],
+      highestRiskCleared: Math.floor(clamp(m.highestRiskCleared, 0, 15, 0)),
+      runsPlayed: Math.floor(clamp(m.runsPlayed, 0, 999999, 0)),
+      runsWon: Math.floor(clamp(m.runsWon, 0, 999999, 0)),
+      totalTauntPulls: Math.floor(clamp(m.totalTauntPulls, 0, 9999999, 0)),
+      skirmishCleared: Array.isArray(m.skirmishCleared)
+        ? [...new Set(m.skirmishCleared.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 20))].sort((a, b) => a - b)
+        : [],
+      discoveredCards: Array.isArray(m.discoveredCards)
+        ? [...new Set([...CZ.DEFAULT_DECK, ...m.discoveredCards.filter((id) => CZ.CARDS[id])])]
+        : [...CZ.DEFAULT_DECK],
+      achievements: Array.isArray(m.achievements) ? [...new Set(m.achievements.filter((id) => validAch.has(id)))] : [],
+    };
 
-    base.campaign.completed = [...new Set(completed)];
-    base.campaign.completed.forEach((id) => {
-      base.campaign.stars[id] = Math.floor(finite(raw.campaign?.stars?.[id], 1, 1, 3));
-      const time = finite(raw.campaign?.bestTimes?.[id], 0, 0, 3600);
-      if (time > 0) base.campaign.bestTimes[id] = time;
-    });
-    base.campaign.seenIntros = Array.isArray(raw.campaign?.seenIntros) ? raw.campaign.seenIntros.filter((value) => typeof value === 'string' || Number.isInteger(value)).slice(0, 50) : [];
-    base.campaign.campaignComplete = base.campaign.completed.includes(RF.LEVELS.length);
-    base.deck = sanitizeDeck(raw.deck);
-    base.rogue = sanitizeRogue(raw.rogue);
-    if (typeof raw.settings?.sound === 'boolean') base.settings.sound = raw.settings.sound;
-    if (typeof raw.settings?.reducedMotion === 'boolean') base.settings.reducedMotion = raw.settings.reducedMotion;
-    base.settings.battleSpeed = [1, 1.5, 2].includes(raw.settings?.battleSpeed) ? raw.settings.battleSpeed : 1;
-    base.settings.difficulty = ['relaxed', 'standard', 'veteran'].includes(raw.settings?.difficulty) ? raw.settings.difficulty : 'standard';
-    base.settings.volume = finite(raw.settings?.volume, 0.65, 0, 1);
-    Object.keys(base.stats).forEach((key) => { base.stats[key] = Math.floor(finite(raw.stats?.[key], 0)); });
+    base.customDeck = sanitizeDeckList(raw.customDeck);
+
+    if (raw.run && typeof raw.run === 'object' && raw.run.active && Array.isArray(raw.run.deck) && raw.run.deck.length >= 4) {
+      base.run = {
+        active: true,
+        seed: Number(raw.run.seed) || 1024,
+        act: clamp(raw.run.act, 1, 3, 1),
+        row: clamp(raw.run.row, 0, 5, 0),
+        currentNodeId: raw.run.currentNodeId || null,
+        visitedNodeIds: Array.isArray(raw.run.visitedNodeIds) ? raw.run.visitedNodeIds.slice(0, 40) : [],
+        map: raw.run.map || null,
+        primaryDiv: CZ.DIVISION_MAP[raw.run.primaryDiv] ? raw.run.primaryDiv : 'aegis',
+        supportDiv: CZ.DIVISION_MAP[raw.run.supportDiv] ? raw.run.supportDiv : 'veil',
+        commanderId: CZ.COMMANDERS[raw.run.commanderId] ? raw.run.commanderId : 'cmd_aegis',
+        commanderRank: clamp(raw.run.commanderRank, 1, 4, 1),
+        risk: clamp(raw.run.risk, 0, 15, 0),
+        hull: clamp(raw.run.hull, 1, 9999, 2600),
+        maxHull: clamp(raw.run.maxHull, 500, 9999, 2600),
+        scrap: Math.floor(clamp(raw.run.scrap, 0, 99999, 80)),
+        spareChips: Array.isArray(raw.run.spareChips) ? raw.run.spareChips.filter((id) => CZ.CHIP_MAP[id]) : [],
+        relics: Array.isArray(raw.run.relics) ? [...new Set(raw.run.relics.filter((id) => CZ.RELIC_MAP[id]))] : [],
+        bossShieldPenalty: clamp(raw.run.bossShieldPenalty, 0, 5000, 0),
+        pendingReward: raw.run.pendingReward || null,
+        commsLog: Array.isArray(raw.run.commsLog) ? raw.run.commsLog.slice(-12) : [],
+        deck: raw.run.deck
+          .filter((item) => item && CZ.CARDS[item.cardId])
+          .map((item, i) => ({
+            uid: String(item.uid || `u_${i + 1}`),
+            cardId: item.cardId,
+            chips: Array.isArray(item.chips) ? item.chips.filter((cid) => CZ.CHIP_MAP[cid]).slice(0, 2) : [],
+          })),
+      };
+    } else {
+      base.run = null;
+    }
+
     return base;
+  }
+
+  let currentSlot = 0;
+  let cache = null;
+
+  try {
+    const savedSlot = Number(localStorage.getItem(ACTIVE_SLOT_KEY));
+    if ([0, 1, 2].includes(savedSlot)) currentSlot = savedSlot;
+  } catch (_) {}
+
+  CZ.Storage = {
+    getActiveSlot() {
+      return currentSlot;
+    },
+
+    switchSlot(slotIndex) {
+      if (![0, 1, 2].includes(Number(slotIndex))) return this.get();
+      currentSlot = Number(slotIndex);
+      cache = null;
+      try {
+        localStorage.setItem(ACTIVE_SLOT_KEY, String(currentSlot));
+      } catch (_) {}
+      return this.get();
+    },
+
+    peekSlotSummary(slotIndex) {
+      try {
+        const raw = localStorage.getItem(SLOT_PREFIX + slotIndex);
+        if (!raw) return { slot: slotIndex, empty: true };
+        const parsed = sanitizeSave(JSON.parse(raw));
+        return {
+          slot: slotIndex,
+          empty: false,
+          blackbox: parsed.meta.blackbox,
+          runsWon: parsed.meta.runsWon,
+          achievements: parsed.meta.achievements.length,
+          activeRun: parsed.run ? `第${parsed.run.act}幕 · ${CZ.DIVISION_MAP[parsed.run.primaryDiv]?.name || ''}` : null,
+          updatedAt: parsed.updatedAt,
+        };
+      } catch (_) {
+        return { slot: slotIndex, empty: true };
+      }
+    },
+
+    get() {
+      if (cache) return cache;
+      try {
+        const raw = localStorage.getItem(SLOT_PREFIX + currentSlot);
+        if (raw) {
+          cache = sanitizeSave(JSON.parse(raw));
+          return cache;
+        }
+      } catch (_) {}
+      cache = defaultSave();
+      this.save();
+      return cache;
+    },
+
+    save() {
+      if (!cache) cache = defaultSave();
+      cache.updatedAt = Date.now();
+      const json = JSON.stringify(cache);
+      try {
+        localStorage.setItem(SLOT_PREFIX + currentSlot, json);
+      } catch (_) {}
+      if (CZ.Steam) CZ.Steam.syncCloudSave(currentSlot, json);
+      return cache;
+    },
+
+    resetSlot() {
+      cache = defaultSave();
+      return this.save();
+    },
+
+    hasBlackbox(nodeId) {
+      const s = this.get();
+      return s.settings.unlockAllSandbox || s.meta.unlockedNodes.includes(nodeId);
+    },
+
+    exportSave() {
+      const json = JSON.stringify(this.get());
+      if (typeof TextEncoder !== 'undefined') {
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+      return btoa(unescape(encodeURIComponent(json)));
+    },
+
+    importSave(encoded) {
+      if (typeof encoded !== 'string' || !encoded.trim()) throw new Error('Empty save string');
+      let jsonText;
+      try {
+        const bin = atob(encoded.trim());
+        if (typeof TextDecoder !== 'undefined') {
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          jsonText = new TextDecoder().decode(bytes);
+        } else {
+          jsonText = decodeURIComponent(escape(bin));
+        }
+      } catch (_) {
+        throw new Error('Malformed base64 save code');
+      }
+      const parsed = JSON.parse(jsonText);
+      if (!parsed || typeof parsed !== 'object' || (!parsed.version && !parsed.settings && !parsed.meta)) {
+        throw new Error('Unrecognized save schema');
+      }
+      cache = sanitizeSave(parsed);
+      return this.save();
+    },
   };
-
-  let state = fresh();
-
-  function load() {
-    try {
-      const raw = localStorage.getItem(KEY);
-      state = raw ? sanitize(JSON.parse(raw)) : fresh();
-    } catch (error) {
-      console.warn('[Riftfront] Failed to load save; using a fresh profile.', error);
-      state = fresh();
-    }
-    return state;
-  }
-
-  function save() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(state));
-      return true;
-    } catch (error) {
-      console.warn('[Riftfront] Failed to save profile.', error);
-      return false;
-    }
-  }
-
-  function get() { return state; }
-  function patch(mutator) { if (typeof mutator === 'function') mutator(state); save(); return state; }
-  function reset() { state = fresh(); save(); return state; }
-  function exportSave() { return btoa(unescape(encodeURIComponent(JSON.stringify(state)))); }
-  function importSave(encoded) {
-    const parsed = JSON.parse(decodeURIComponent(escape(atob(encoded.trim()))));
-    if (!parsed || typeof parsed !== 'object' || !parsed.campaign || !parsed.deck || ![13, 14, 17].includes(parsed.version)) throw new Error('Invalid Riftfront save.');
-    state = sanitize(parsed);
-    save();
-    return state;
-  }
-
-  RF.Storage = { load, save, get, patch, reset, exportSave, importSave, sanitizeDeck, cloneDeck };
 })();

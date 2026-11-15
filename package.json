@@ -1,0 +1,26 @@
+{
+  "name": "causeway-zero",
+  "productName": "零号栈桥 CAUSEWAY ZERO",
+  "version": "2.0.0",
+  "description": "Near-future tactical bridge card roguelite targeting Steam release.",
+  "main": "electron-main.cjs",
+  "scripts": {
+    "test": "node --test tests/gameplay.test.cjs",
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.causewayzero.steam",
+    "productName": "CausewayZero",
+    "files": [
+      "index.html",
+      "electron-main.cjs",
+      "css/**/*",
+      "js/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": ["nsis", "portable"]
+    }
+  }
+}
