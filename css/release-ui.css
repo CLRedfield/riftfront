@@ -1,0 +1,190 @@
+/* CAUSEWAY ZERO / RELEASE VISUAL SYSTEM
+   Design reference: generated industrial rescue-terminal UI boards.
+   Existing game art, rules and DOM interactions remain authoritative. */
+:root {
+  --bg-void:#0a1018; --bg-panel:rgba(18,28,40,.95); --bg-card:#15212f;
+  --bg-elevated:#273443; --border-dim:#465563; --border-bright:#e2a05d;
+  --text-main:#f0f3f5; --text-muted:#adbac7; --cyan:#79d5df; --amber:#f5ab61;
+  --mint:#75dbc3; --crimson:#ff7c81; --gold:#f4c786;
+  --frame:#54616c; --plate:#e0e5e9; --dock:#101923;
+  --shadow:0 12px 32px #02070d80;
+}
+body { font-variant-numeric:tabular-nums; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline:2px solid var(--amber); outline-offset:3px;
+}
+button:disabled { cursor:not-allowed; }
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track { background:#111a23; }
+::-webkit-scrollbar-thumb { background:#526373; border:2px solid #111a23; }
+.cz-btn {
+  position:relative; min-height:36px; background:#233140; border:1px solid #4b5b68;
+  border-left:2px solid #a5b4be; color:#f2f5f8; font-weight:750; letter-spacing:.025em;
+  clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px));
+  box-shadow:inset 0 1px #ffffff0e;
+}
+.cz-btn:hover:not(:disabled) { background:#344453; border-color:var(--amber); transform:translateY(-1px); }
+.cz-btn.primary {
+  background:linear-gradient(108deg,#f5d1a1,#ef9f51 82%); border:1px solid #ffc98c;
+  border-left:4px solid #fff0d9; color:#18202a; text-shadow:none; box-shadow:inset 0 1px #fff8;
+}
+.cz-btn.primary:hover:not(:disabled) { background:linear-gradient(108deg,#ffe5c4,#ffb366); }
+.cz-btn.primary span { color:#202934!important; }
+.cz-btn.amber { background:#382a20; border-color:#9a6a43; border-left-color:var(--amber); }
+.cz-btn.danger { border-color:#79535a; border-left-color:var(--crimson); color:#ffc1c3; }
+.cz-btn.sm { min-height:30px; font-size:12px; }
+.cz-title-screen { padding:0 6vw; background-position:center; }
+.cz-title-screen::before {
+  background:linear-gradient(90deg,#080e17f2 0%,#0a111be6 33%,#101a2573 60%,#10182100 87%),
+    linear-gradient(0deg,#080e17bb,transparent 25%);
+}
+.cz-title-screen::after {
+  content:"CZ / 07   •   BRIDGE EMERGENCY PROTOCOL"; position:absolute; bottom:20px; right:28px;
+  font:10px var(--font-mono); color:#d1dbe6a8; letter-spacing:.12em; pointer-events:none;
+}
+.cz-title-panel { width:min(520px,54vw); max-width:560px; gap:12px; padding:14px 0 14px 22px; border-left:2px solid #9daeb957; }
+.cz-title-panel::before { content:""; position:absolute; width:34px; height:4px; background:var(--amber); top:0; left:0; }
+.cz-logo-zh { font-size:clamp(42px,5.9vw,86px); font-weight:950; letter-spacing:.045em; line-height:1.06; text-shadow:0 7px 22px #000a; }
+.cz-logo-en { color:#e0e5e9; font-size:clamp(12px,1.2vw,17px); letter-spacing:.26em; margin:0; }
+.cz-telemetry { color:var(--amber); font-size:12px; letter-spacing:.075em; font-weight:800; }
+.cz-menu-stack { gap:7px; max-width:480px; }
+.cz-menu-stack .cz-btn { padding:10px 16px; min-height:42px; background:#1d2a37e8; text-align:left; }
+.cz-menu-stack .cz-btn.primary { background:linear-gradient(105deg,#e6e9eb 0%,#e6e9eb 80%,#e9a162 80%); color:#182331; border-left:4px solid var(--amber); }
+.cz-menu-stack .cz-btn.primary:hover:not(:disabled) { background:linear-gradient(105deg,#fff 0%,#fff 80%,#fdb671 80%); }
+.cz-menu-stack .cz-btn span:last-child { font-size:11px!important; }
+.cz-top-bar-tools { top:18px; right:22px; gap:7px; }
+.cz-shell {
+  background:linear-gradient(140deg,#26354482 0%,transparent 43%),repeating-linear-gradient(90deg,#63798b0a 0px,#63798b0a 1px,transparent 1px,transparent 80px),#0b121c;
+}
+.cz-header,.cz-battle-topbar {
+  background:linear-gradient(180deg,#26313e,#141e2a); border-bottom:1px solid #60717d; box-shadow:0 3px 12px #0005;
+  min-width:0; padding:0 18px;
+}
+.cz-header-title h2 { font-size:20px; font-weight:850; letter-spacing:.025em; }
+.cz-header-title { min-width:0; }
+.cz-header-title h2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cz-scroll-body { padding:22px 28px; min-height:0; }
+.cz-badge { border:1px solid #4b5a66; background:#1e2b37; color:#d9e2e8; font-size:12px; padding:5px 8px; }
+.cz-panel-box,.cz-story-box,.cz-comms-box,.cz-inspector-float,.cz-prologue-briefing-card,.cz-modal-card {
+  position:relative; background:linear-gradient(145deg,#24313fef,#121d29f5);
+  border:1px solid #53636f; box-shadow:var(--shadow);
+}
+.cz-panel-box { border-top:2px solid #74838d; }
+.cz-panel-box::before {
+  content:""; position:absolute; top:-2px; left:0; width:40px; height:2px; background:var(--amber); pointer-events:none;
+}
+.cz-story-box,.cz-comms-box { border-left:3px solid var(--amber); color:#e4ebef; }
+.cz-briefing-grid { gap:16px; }
+.cz-div-grid { gap:10px; }
+.cz-div-card {
+  position:relative; border:1px solid #4d5c69; border-left:3px solid var(--div-color);
+  background:linear-gradient(115deg,#1b2633,#253441); padding:10px; min-width:0;
+}
+.cz-div-card:hover { border-color:var(--div-color); background:#344452; }
+.cz-div-card.active { background:linear-gradient(120deg,#394651,#1f2e3a); border:1px solid var(--amber); border-left:4px solid var(--amber); box-shadow:inset 0 0 0 1px #f2b16640; }
+.cz-div-portrait { width:76px; height:76px; border:1px solid #81909d; object-position:center 20%; }
+.cz-card {
+  background:#1a2734; border:1px solid #677684; border-top:3px solid var(--div-color);
+  box-shadow:0 3px 8px #0006; clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%);
+}
+.cz-card-art-wrap { background:#202c36; }
+.cz-card-art-wrap::after { content:""; position:absolute; inset:48% 0 0; background:linear-gradient(transparent,#101a26c7); pointer-events:none; }
+.cz-card-art-wrap img { object-position:center 24%; }
+.cz-card-cost { top:4px; left:4px; width:29px; height:29px; background:#edf0f2; color:#1b2530; border:1px solid #87949f; font-size:18px; font-weight:900; clip-path:polygon(0 0,100% 0,100% 78%,78% 100%,0 100%); }
+.cz-card-hotkey { color:#f0f2f5; background:#101923d9; border-color:#6c7d87; }
+.cz-card-body { padding:7px 8px 8px; background:linear-gradient(#293644,#15202c); border-top:1px solid #60717b; }
+.cz-card-name { color:#fff; font-size:13px; letter-spacing:0; }
+.cz-card-tag { background:#435463; color:#e9f0f5; font-size:10px; }
+.cz-card-desc { color:#d1dae1; font-size:11px; line-height:1.35; }
+.cz-card:hover { border-color:var(--amber); box-shadow:0 8px 18px #0205089c; }
+.cz-card.selected { border:2px solid var(--amber); border-top:3px solid #ffd29b; box-shadow:0 0 14px #f1ab5d66; }
+.cz-card.unaffordable { opacity:.67; filter:saturate(.62); }
+.cz-chip-pill { background:#15212f; padding:2px 5px; }
+.cz-exp-layout { grid-template-columns:minmax(0,1fr) clamp(245px,24vw,335px); }
+.cz-map-stage { gap:15px; padding:20px; min-width:0; overflow:auto; }
+.cz-route-board {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); min-width:625px; min-height:340px;
+  align-items:stretch; gap:11px; padding:18px 14px;
+  background:linear-gradient(#101924e8,#101924dc),repeating-linear-gradient(0deg,transparent 0 36px,#8fa1ac14 36px 37px),
+     url('../assets/v2/hero_causeway_zero.jpg') center/cover;
+  border:1px solid #647381; overflow:hidden; isolation:isolate;
+}
+.cz-route-col { position:relative; display:flex; justify-content:center; gap:24px; min-width:0; }
+.cz-route-col > div:first-child { position:absolute; top:0; left:0; right:0; text-align:center; font-weight:750; letter-spacing:.12em; }
+.cz-route-links { position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
+.cz-node-btn { position:relative; width:100%; min-width:0; min-height:80px; padding:9px 10px; background:#202c3a; border:1px solid #60707f; box-shadow:0 4px 10px #0004; }
+.cz-node-btn.available { border:2px solid var(--amber); background:linear-gradient(135deg,#463b31,#273340); box-shadow:0 0 15px #f8a75e40; }
+.cz-node-btn.visited { opacity:1; border-color:#70b8b1; background:#243841; }
+.cz-node-btn.locked { opacity:.78; background:#202a35; color:#b4c0cd; border-color:#4c5966; }
+.cz-deck-sidebar { background:#16212d; border-left:1px solid #697783; padding:16px 12px; }
+.cz-mini-deck-row { background:linear-gradient(105deg,#263443,#1c2834); border:1px solid #435363; border-left:3px solid var(--div-color); }
+.cz-mini-deck-row img { width:42px; height:42px; }
+.cz-workbench { gap:16px; }
+.cz-workbench .cz-panel-box { padding:14px; }
+.cz-battle-root { --battle-card-w:clamp(100px,10.5vw,158px); --battle-card-h:clamp(130px,23vh,204px); }
+.cz-battle-topbar { height:52px; gap:10px; }
+.cz-fort-meter { min-width:0; gap:6px; }
+.cz-bar-track { width:clamp(48px,9vw,140px); height:9px; border:1px solid #586976; background:#0a121b; }
+.cz-battle-topbar .cz-badge { padding:5px 6px; white-space:nowrap; }
+.cz-battle-topbar #hud-clock { font-size:18px; font-weight:900; background:#0d1822; color:#fff; min-width:64px; text-align:center; }
+.cz-canvas-stage { min-height:0; background:#070e16; }
+.cz-battle-dock {
+  height:calc(var(--battle-card-h) + 22px); padding:10px clamp(8px,1.5vw,22px); gap:clamp(8px,1.2vw,18px);
+  border-top:2px solid #72818d; background:linear-gradient(180deg,#25333e,#111b25 38%,#0c141e);
+}
+.cz-battle-dock .cz-card { width:var(--battle-card-w); height:var(--battle-card-h); }
+.cz-battle-dock .cz-card-art-wrap { height:53%; flex-shrink:0; }
+.cz-battle-dock .cz-card-body { min-height:0; overflow:hidden; }
+.cz-battle-dock .cz-card-desc { -webkit-line-clamp:2; }
+.cz-battle-dock .cz-card.selected { transform:translateY(-7px); }
+.cz-hand-row { gap:clamp(5px,.75vw,12px); }
+.cz-cmd-cluster { width:clamp(133px,15vw,215px); gap:8px; }
+.cz-cmd-skill-btn,.cz-energy-box { background:linear-gradient(#2a3744,#16222d); border:1px solid #637481; }
+.cz-cmd-skill-btn { border-left:3px solid var(--amber); padding:7px 8px; }
+.cz-cmd-skill-btn img { width:40px; height:40px; }
+.cz-energy-seg { background:#293746; height:9px; border:1px solid #66778240; }
+.cz-energy-seg.filled { background:#75d7de; box-shadow:0 0 6px #75d7de55; }
+.cz-next-cluster { padding-left:9px; gap:8px; border-left:1px solid #657481; }
+.cz-next-slot { width:clamp(66px,7vw,110px); border:1px dashed #8294a1; background:#192630; }
+.cz-next-slot img { height:clamp(38px,7vh,62px); }
+#hud-mulligan-btn { padding:9px 7px!important; font-size:12px; white-space:nowrap; }
+.cz-inspector-float,.cz-event-banner,.cz-prologue-coach { background:#12202ceF; border:1px solid #647c8c; border-left:3px solid var(--amber); }
+.cz-modal-card { border-top:3px solid var(--amber); }
+.cz-modal-card h3 { font-size:20px; letter-spacing:.02em; }
+.cz-save-code { display:grid; gap:6px; color:#dce4ec; }
+.cz-save-code textarea { background:#0c1520; border:1px solid #71808d; color:#e6edf4; padding:9px; resize:vertical; font:12px var(--font-mono); user-select:text; width:100%; }
+input[type="range"],input[type="checkbox"] { accent-color:var(--amber); }
+input,textarea { user-select:text; }
+#screen[data-view="summary"] .cz-shell { background:linear-gradient(90deg,#101a26b5,#101a26f2 72%),url('../assets/v2/hero_causeway_zero.jpg') center/cover; }
+#screen[data-view="summary"] .cz-panel-box { border-top:3px solid var(--amber); box-shadow:0 20px 75px #03070caa; padding:26px; }
+#screen[data-view="summary"] h1 { text-shadow:0 3px 16px #0008; }
+#screen[data-view="reward"] .cz-panel-box { border-top:2px solid var(--amber); }
+.cz-toast { background:#23313f; border:1px solid #7b8b97; border-left:4px solid var(--amber); }
+@media(max-width:1250px) {
+  .cz-title-panel { width:min(490px,61vw); }
+  .cz-header { padding:0 12px; gap:8px; }
+  .cz-header-title h2 { font-size:17px; }
+  .cz-header .cz-badge { font-size:11px; padding:4px 6px; }
+  .cz-scroll-body { padding:16px; }
+  .cz-briefing-grid { grid-template-columns:1fr 1fr; gap:12px; }
+  .cz-div-grid { grid-template-columns:1fr; }
+  .cz-div-portrait { width:56px; height:56px; }
+  .cz-battle-topbar { padding:0 8px; gap:5px; }
+  .cz-battle-topbar > div:nth-child(2) { gap:5px!important; }
+  .cz-battle-topbar .cz-btn.sm { padding:4px 6px; }
+  .cz-battle-topbar #hud-ai-intent { max-width:130px; overflow:hidden; text-overflow:ellipsis; }
+}
+@media(max-height:740px) {
+  .cz-title-panel { gap:7px; padding-top:8px; padding-bottom:8px; }
+  .cz-title-panel p { font-size:12px!important; line-height:1.4!important; }
+  .cz-logo-zh { font-size:clamp(37px,5vw,62px); }
+  .cz-menu-stack { gap:5px; margin-top:2px; }
+  .cz-menu-stack .cz-btn { padding:7px 12px; min-height:32px; }
+  .cz-battle-dock .cz-card-desc { -webkit-line-clamp:1; }
+  .cz-battle-dock .cz-card-body { padding:4px 6px; gap:2px; }
+  .cz-battle-dock .cz-card-name { font-size:12px; }
+  .cz-battle-dock .cz-card-tag { font-size:9px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; }
+}
