@@ -8,7 +8,7 @@ let steamClient = null;
 let mainWindow = null;
 const indexPath = path.join(__dirname, 'index.html');
 const indexUrl = pathToFileURL(indexPath).href;
-const saveDir = () => path.join(app.getPath('userData'), 'saves');
+const saveDir = () => path.join(app.getPath('appData'), 'CausewayZero', 'saves');
 const maxSaveBytes = 4 * 1024 * 1024;
 function slotPath(slot) {
   if (!Number.isInteger(slot) || slot < 0 || slot > 2) throw new Error('Invalid slot');
