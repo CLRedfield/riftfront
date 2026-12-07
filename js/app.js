@@ -82,6 +82,7 @@
     constructor() {
       this.screenEl = document.getElementById('screen');
       this.modalEl = document.getElementById('modal-root');
+      this.routeObserver?.disconnect();
       this.view = 'menu';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       this.battle = null;
@@ -193,6 +194,7 @@
     // =========================================================================
     renderMenu() {
       this.destroyBattle();
+      this.routeObserver?.disconnect();
       this.view = 'menu';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
@@ -312,6 +314,7 @@
     // 2. SQUAD BRIEFING (远征车队编成：主战部门 + 协战部门 + 危机等级)
     // =========================================================================
     renderBriefing() {
+      this.routeObserver?.disconnect();
       this.view = 'briefing';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('map');
@@ -447,6 +450,7 @@
     // =========================================================================
     renderExpeditionMap() {
       this.destroyBattle();
+      this.routeObserver?.disconnect();
       this.view = 'expedition_map';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
@@ -597,6 +601,50 @@
         </div>
       `;
 
+      // Draw only genuine next-node edges from the expedition data.
+      const board = this.screenEl.querySelector('.cz-route-board');
+      if (board) {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'cz-route-links');
+        svg.setAttribute('aria-hidden', 'true');
+        board.prepend(svg);
+        const redraw = () => {
+          if (!board.isConnected) return;
+          const rect = board.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          svg.setAttribute('viewBox', '0 0 ' + rect.width + ' ' + rect.height);
+          svg.replaceChildren();
+          const buttons = new Map([...board.querySelectorAll('[data-node]')].map(btn => [btn.dataset.node, btn]));
+          for (const node of actRows.flat()) {
+            const from = buttons.get(node.id);
+            if (!from) continue;
+            for (const nextId of node.next || []) {
+              const dest = buttons.get(nextId);
+              if (!dest) continue;
+              const x = from.getBoundingClientRect(), y = dest.getBoundingClientRect();
+              const x1 = x.right - rect.left, y1 = x.top + x.height / 2 - rect.top;
+              const x2 = y.left - rect.left, y2 = y.top + y.height / 2 - rect.top;
+              const mid = (x1 + x2) / 2;
+              const active = node.id === run.currentNodeId && availSet.has(nextId);
+              const visited = visitedSet.has(node.id) && visitedSet.has(nextId);
+              const path = document.createElementNS(ns, 'path');
+              path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' L ' + mid + ' ' + y1 + ' L ' + mid + ' ' + y2 + ' L ' + x2 + ' ' + y2);
+              path.setAttribute('fill', 'none');
+              path.setAttribute('stroke', active ? '#f5ab61' : visited ? '#75dbc3' : '#687c8d');
+              path.setAttribute('stroke-width', active ? '2.5' : '1.2');
+              if (!active && !visited) path.setAttribute('stroke-dasharray', '4 4');
+              svg.append(path);
+            }
+          }
+        };
+        redraw();
+        if (typeof ResizeObserver === 'function') {
+          this.routeObserver = new ResizeObserver(redraw);
+          this.routeObserver.observe(board);
+        }
+      }
+
       document.getElementById('btn-map-menu').onclick = () => this.renderMenu();
       document.getElementById('btn-abandon').onclick = () => {
         save.run = null;
@@ -684,6 +732,7 @@
     // 4. DUAL-SLOT ENGINEERING CHIP BAY (路侧芯片焊台)
     // =========================================================================
     renderChipBay(isQuickInventoryOnly = false) {
+      this.routeObserver?.disconnect();
       this.view = 'chip_bay';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
@@ -890,6 +939,7 @@
     // 5. SIGNAL EVENT, SUPPLY CACHE & SPOILS REWARD (含幕间剧情推进)
     // =========================================================================
     renderEvent(node) {
+      this.routeObserver?.disconnect();
       this.view = 'event';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
@@ -982,6 +1032,7 @@
     }
 
     renderSupply(node) {
+      this.routeObserver?.disconnect();
       this.view = 'supply';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const run = CZ.Storage.get().run;
@@ -1030,6 +1081,7 @@
     }
 
     renderReward() {
+      this.routeObserver?.disconnect();
       this.view = 'reward';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
@@ -1182,6 +1234,7 @@
     // =========================================================================
     startBattle(levelConfig, opts = {}) {
       this.destroyBattle();
+      this.routeObserver?.disconnect();
       this.view = 'battle';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       this.lastHandSig = '';
@@ -1676,6 +1729,7 @@
     }
 
     renderPrologueSummary(outcome, firstBonus = 0) {
+      this.routeObserver?.disconnect();
       this.view = 'summary';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
@@ -1723,6 +1777,7 @@
     }
 
     renderRunSummary(victory, outcome, earnedBlackbox, isSkirmish = false) {
+      this.routeObserver?.disconnect();
       this.view = 'summary';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
@@ -1787,6 +1842,7 @@
     // =========================================================================
     renderSkirmish() {
       this.destroyBattle();
+      this.routeObserver?.disconnect();
       this.view = 'skirmish';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('map');
@@ -1881,6 +1937,7 @@
     }
 
     renderBlackbox() {
+      this.routeObserver?.disconnect();
       this.view = 'blackbox';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
@@ -1930,6 +1987,7 @@
     }
 
     renderCodex() {
+      this.routeObserver?.disconnect();
       this.view = 'codex';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const allCards = ['champ_aegis', 'champ_chalk', 'champ_helios', 'champ_veil', ...CZ.COLLECTIBLE_IDS]
@@ -1989,6 +2047,7 @@
     }
 
     renderAchievements() {
+      this.routeObserver?.disconnect();
       this.view = 'achievements';
       if (this.screenEl) this.screenEl.dataset.view = this.view;
       const unlocked = new Set(CZ.Storage.get().meta.achievements || []);
