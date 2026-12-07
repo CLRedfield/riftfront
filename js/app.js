@@ -83,6 +83,7 @@
       this.screenEl = document.getElementById('screen');
       this.modalEl = document.getElementById('modal-root');
       this.view = 'menu';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       this.battle = null;
       this.hudTimer = null;
       this.lastHandSig = '';
@@ -193,6 +194,7 @@
     renderMenu() {
       this.destroyBattle();
       this.view = 'menu';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
       if (CZ.audio) CZ.audio.playBgm('menu');
 
@@ -211,6 +213,7 @@
             <span class="cz-badge">存档槽 0${slotNum} · 黑匣子数据: <span style="color:var(--cyan)">${save.meta.blackbox}</span></span>
             <button class="cz-btn sm" id="btn-lang">${save.settings.lang === 'en-US' ? '🌐 中文' : '🌐 EN'}</button>
             <button class="cz-btn sm" id="btn-fs">⛶ 全屏 [F11]</button>
+            ${window.czDesktop ? '<button class="cz-btn sm" id="btn-quit">退出游戏</button>' : ''}
           </div>
 
           <div class="cz-title-panel">
@@ -281,6 +284,7 @@
         this.renderMenu();
       });
       bind('btn-fs', () => CZ.Steam && CZ.Steam.toggleFullscreen());
+      bind('btn-quit', () => window.czDesktop?.quit());
       bind('btn-continue', () => {
         if (save.run && save.run.pendingReward) this.renderReward();
         else this.renderExpeditionMap();
@@ -309,6 +313,7 @@
     // =========================================================================
     renderBriefing() {
       this.view = 'briefing';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('map');
       const save = CZ.Storage.get();
       const maxUnlockedRisk = save.settings.unlockAllSandbox ? 15 : Math.min(15, (save.meta.highestRiskCleared || 0) + 3);
@@ -443,6 +448,7 @@
     renderExpeditionMap() {
       this.destroyBattle();
       this.view = 'expedition_map';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
       const run = save.run;
       if (!run || !run.active) {
@@ -679,6 +685,7 @@
     // =========================================================================
     renderChipBay(isQuickInventoryOnly = false) {
       this.view = 'chip_bay';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
       const run = CZ.Storage.get().run;
       if (!run) return this.renderMenu();
@@ -884,6 +891,7 @@
     // =========================================================================
     renderEvent(node) {
       this.view = 'event';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
       const run = CZ.Storage.get().run;
       const evt = this.activeEvent || CZ.EVENTS[0];
@@ -975,6 +983,7 @@
 
     renderSupply(node) {
       this.view = 'supply';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const run = CZ.Storage.get().run;
       const relicOffer = CZ.Expedition.rollRelicOffer(run);
       const relicDef = CZ.RELIC_MAP[relicOffer];
@@ -1022,6 +1031,7 @@
 
     renderReward() {
       this.view = 'reward';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
       const run = save.run;
       if (!run || !run.pendingReward) return this.renderExpeditionMap();
@@ -1173,6 +1183,7 @@
     startBattle(levelConfig, opts = {}) {
       this.destroyBattle();
       this.view = 'battle';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       this.lastHandSig = '';
 
       if (CZ.audio) {
@@ -1666,6 +1677,7 @@
 
     renderPrologueSummary(outcome, firstBonus = 0) {
       this.view = 'summary';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
       const won = Boolean(outcome.victory);
 
@@ -1712,6 +1724,7 @@
 
     renderRunSummary(victory, outcome, earnedBlackbox, isSkirmish = false) {
       this.view = 'summary';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('camp');
 
       const hasTruth = CZ.Storage && CZ.Storage.hasBlackbox && CZ.Storage.hasBlackbox('bb_zero_truth');
@@ -1775,6 +1788,7 @@
     renderSkirmish() {
       this.destroyBattle();
       this.view = 'skirmish';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       if (CZ.audio) CZ.audio.playBgm('map');
       const save = CZ.Storage.get();
 
@@ -1868,6 +1882,7 @@
 
     renderBlackbox() {
       this.view = 'blackbox';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const save = CZ.Storage.get();
       this.screenEl.innerHTML = `
         <div class="cz-shell">
@@ -1916,6 +1931,7 @@
 
     renderCodex() {
       this.view = 'codex';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const allCards = ['champ_aegis', 'champ_chalk', 'champ_helios', 'champ_veil', ...CZ.COLLECTIBLE_IDS]
         .map((id) => CZ.CARDS[id])
         .filter((c) => this.codexFilter === 'all' || c.division === this.codexFilter);
@@ -1974,6 +1990,7 @@
 
     renderAchievements() {
       this.view = 'achievements';
+      if (this.screenEl) this.screenEl.dataset.view = this.view;
       const unlocked = new Set(CZ.Storage.get().meta.achievements || []);
       this.screenEl.innerHTML = `
         <div class="cz-shell">
@@ -2068,6 +2085,7 @@
                 <button class="cz-btn sm" id="set-import">📥 导入存档备份码</button>
                 <button class="cz-btn sm danger" id="set-reset">重置当前槽位</button>
               </div>
+              <label class="cz-save-code">存档备份码（可选择、复制或粘贴）<textarea id="set-save-code" rows="3" spellcheck="false" placeholder="点击复制存档备份码，或在此粘贴后导入"></textarea></label>
             </div>
           </div>
         </div>
@@ -2112,11 +2130,15 @@
       };
       document.getElementById('set-export').onclick = () => {
         const code = CZ.Storage.exportSave();
+        const field = document.getElementById('set-save-code');
+        field.value = code;
+        field.focus();
+        field.select();
         if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => {});
-        prompt('请复制以下存档备份码：', code);
+        CZ.notifyToast('备份码已生成', '可以直接选中并复制。');
       };
       document.getElementById('set-import').onclick = () => {
-        const code = prompt('请粘贴存档备份码：');
+        const code = document.getElementById('set-save-code').value.trim();
         if (!code) return;
         try {
           CZ.Storage.importSave(code);
