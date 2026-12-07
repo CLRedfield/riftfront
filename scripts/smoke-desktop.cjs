@@ -40,7 +40,7 @@ async function freePort(){
     const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},15000);pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params}));});
     const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text+' '+(r.exceptionDetails.exception?.description||''));return r.result.value;};
     const click=async selector=>{assert.equal(await evaluate('(()=>{const e=document.querySelector('+JSON.stringify(selector)+');if(!e)return false;e.click();return true;})()'),true,'Missing '+selector);await delay(450);};
-    const view=()=>evaluate("document.getElementById('screen').dataset.view");
+    const view=()=>evaluate("document.getElementById('screen')?.dataset.view");
     const capture=async name=>{await delay(400);const shot=await send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(shot.data,'base64'));};
     for(let i=0;i<30&&await view()!=='menu';i++)await delay(200);
     assert.equal(await view(),'menu');
