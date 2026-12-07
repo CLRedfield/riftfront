@@ -147,6 +147,32 @@
     return base;
   }
 
+  // A Steam Auto-Cloud download is already on disk before launch.
+  // Keep the newest valid slot; do not replace a newer cloud copy with a default.
+  function readSlotRaw(slot) {
+    let local = null, disk = null;
+    try { local = localStorage.getItem(SLOT_PREFIX + slot); } catch (_) {}
+    try { disk = window.czDesktop?.readSlot(slot) || null; } catch (_) {}
+    function valid(raw) {
+      try {
+        const obj = JSON.parse(raw);
+        return obj && obj.version === 2 && Number.isFinite(obj.updatedAt) && obj.settings && obj.meta ? obj : null;
+      } catch (_) { return null; }
+    }
+    const a = valid(local), b = valid(disk);
+    if (b && (!a || b.updatedAt > a.updatedAt)) {
+      try { localStorage.setItem(SLOT_PREFIX + slot, disk); } catch (_) {}
+      return disk;
+    }
+    if (a) {
+      if (!b || a.updatedAt > b.updatedAt) {
+        try { window.czDesktop?.writeSlot(slot, local); } catch (_) {}
+      }
+      return local;
+    }
+    return local;
+  }
+
   let currentSlot = 0;
   let cache = null;
 
@@ -172,7 +198,7 @@
 
     peekSlotSummary(slotIndex) {
       try {
-        const raw = localStorage.getItem(SLOT_PREFIX + slotIndex);
+        const raw = readSlotRaw(slotIndex);
         if (!raw) return { slot: slotIndex, empty: true };
         const parsed = sanitizeSave(JSON.parse(raw));
         return {
@@ -192,9 +218,10 @@
     get() {
       if (cache) return cache;
       try {
-        const raw = localStorage.getItem(SLOT_PREFIX + currentSlot);
+        const raw = readSlotRaw(currentSlot);
         if (raw) {
           cache = sanitizeSave(JSON.parse(raw));
+          if (CZ.Steam?.reconcileAchievements) CZ.Steam.reconcileAchievements(cache.meta.achievements);
           return cache;
         }
       } catch (_) {}

@@ -1,0 +1,59 @@
+name: Windows Steam release validation
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve lockfile if this is the first build
+        shell: pwsh
+        run: |
+          if (!(Test-Path package-lock.json)) {
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          npm ci --no-audit --no-fund
+      - name: Syntax and gameplay regression
+        run: |
+          npm run check:desktop
+          npm test
+      - name: Build Windows depot, standalone installer and portable
+        run: npm run dist:win
+      - name: Packaged desktop smoke test and screenshots
+        run: npm run smoke:desktop
+      - name: Upload Steam depot
+        uses: actions/upload-artifact@v4
+        with:
+          name: causeway-zero-steam-windows-x64
+          path: dist/win-unpacked/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload standalone Windows builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: causeway-zero-windows-installers
+          path: dist/*.exe
+          if-no-files-found: error
+          compression-level: 0
+      - name: Upload lockfile and QA screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: causeway-zero-build-evidence
+          path: |
+            package-lock.json
+            dist/smoke-screenshots/
+          if-no-files-found: warn

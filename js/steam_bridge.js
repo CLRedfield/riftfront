@@ -10,7 +10,7 @@
    */
   CZ.Steam = {
     isSteamAvailable() {
-      return Boolean(window.steamworks && typeof window.steamworks === 'object');
+      try { return Boolean(window.steamworks && typeof window.steamworks.isAvailable === 'function' && window.steamworks.isAvailable()); } catch (_) { return false; }
     },
 
     unlockAchievement(achId) {
@@ -24,7 +24,7 @@
 
       if (this.isSteamAvailable() && typeof window.steamworks.activateAchievement === 'function') {
         try {
-          window.steamworks.activateAchievement(achId);
+          Promise.resolve(window.steamworks.activateAchievement(achId)).catch(() => {});
         } catch (_) {}
       }
 
@@ -36,11 +36,18 @@
       return true;
     },
 
+    // Local disk mirror; Steam Auto-Cloud synchronizes these files at launch/exit.
+    // Never overwrite remote Steam files directly from a newly created default save.
     syncCloudSave(slotIndex, rawJson) {
-      if (this.isSteamAvailable() && typeof window.steamworks.writeCloudFile === 'function') {
-        try {
-          window.steamworks.writeCloudFile(`causeway_zero_slot_${slotIndex}.json`, rawJson);
-        } catch (_) {}
+      try {
+        return Boolean(window.czDesktop && window.czDesktop.writeSlot(slotIndex, rawJson));
+      } catch (_) { return false; }
+    },
+
+    reconcileAchievements(ids) {
+      if (!this.isSteamAvailable() || !Array.isArray(ids)) return;
+      for (const id of ids) {
+        try { Promise.resolve(window.steamworks.activateAchievement(id)).catch(() => {}); } catch (_) {}
       }
     },
 

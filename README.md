@@ -33,6 +33,11 @@
   ```
 - **桌面端 / Steam 封装**：
   ```bash
+  npm install      # 首次安装；将生成的 lockfile 提交后改用 npm ci
   npm start        # Electron 桌面窗口运行
+  npm run dist:steam # Steam Windows x64 depot（dist/win-unpacked）
   npm run dist:win # 打包独立 Windows 安装包 / 便携版
+  npm run smoke:desktop # Windows 实机包启动测试及 UI 截图
   ```
+
+详细 Steam 上架、成就、Auto-Cloud、SteamPipe 与验收清单见 [steam/RELEASE.md](steam/RELEASE.md)。
