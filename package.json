@@ -7,7 +7,9 @@
   "scripts": {
     "test": "node --test tests/gameplay.test.cjs",
     "start": "electron .",
-    "dist:win": "electron-builder --win --x64"
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never",
+    "dist:steam": "electron-builder --win --x64 --dir --publish never",
+    "check:desktop": "node --check electron-main.cjs && node --check electron-preload.cjs && node --check js/app.js && node --check js/storage.js && node --check js/steam_bridge.js"
   },
   "build": {
     "appId": "com.causewayzero.steam",
@@ -17,10 +19,47 @@
       "electron-main.cjs",
       "css/**/*",
       "js/**/*",
-      "assets/**/*"
+      "assets/**/*",
+      "electron-preload.cjs",
+      "package.json"
     ],
     "win": {
-      "target": ["nsis", "portable"]
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "executableName": "CausewayZero"
+    },
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/steamworks.js/dist/**/*"
+    ],
+    "npmRebuild": false,
+    "extraFiles": [
+      {
+        "from": "node_modules/steamworks.js/dist/win64/steam_api64.dll",
+        "to": "steam_api64.dll"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "nsis": {
+      "artifactName": "CausewayZero-${version}-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "CausewayZero-${version}-${arch}-portable.${ext}"
     }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "steamworks.js": "0.4.0"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
   }
 }
