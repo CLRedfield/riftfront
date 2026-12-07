@@ -4,3 +4,7 @@ out/
 *.log
 .DS_Store
 Thumbs.db
+
+build/icon.png
+steam/generated/
+steam_appid.txt
